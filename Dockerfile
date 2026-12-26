@@ -1,5 +1,5 @@
 # Reelpeer web app. The torrent engine runs in its own container (TorrServer by default, or rqbit);
-# see docker-compose.yml / docker-compose.rqbit.yml.
+# see docker-compose.yml / deploy/docker-compose.rqbit.yml.
 FROM python:3.12-alpine
 ARG VERSION=dev
 LABEL org.opencontainers.image.title="Reelpeer" \
@@ -16,10 +16,12 @@ RUN if [ "$WITH_FFMPEG" = "1" ]; then \
 # unprivileged user; /data holds settings/watchlist/progress, /downloads is used only in rqbit mode
 RUN adduser -D -u 1000 reelpeer && mkdir -p /app /data /downloads && chown reelpeer:reelpeer /data
 WORKDIR /app
-COPY VERSION server.py engine.py catalog.py sources.py state.py hls.py index.html icon.png icon-512.png favicon.png icon.svg ./
+COPY VERSION ./
+COPY reelpeer/ ./reelpeer/
+COPY web/ ./web/
 # The official image ships no .pyc for the standard library and the app user can't write them, so every
 # python start recompiles imports: seconds on small ARM boards. Precompile once at build time.
-RUN python -m compileall -q /usr/local/lib/python3.12 /app
+RUN python -m compileall -q /usr/local/lib/python3.12 /app/reelpeer
 
 ENV PORT=8772 \
     LISTEN=0.0.0.0 \
@@ -37,4 +39,4 @@ VOLUME ["/data"]
 # busybox wget, not a new python process: cheap enough for slow boards
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD wget -q -T 4 -O /dev/null "http://127.0.0.1:${PORT}/api/config" || exit 1
-CMD ["python3", "-I", "/app/server.py"]
+CMD ["python3", "-I", "/app/reelpeer/server.py"]

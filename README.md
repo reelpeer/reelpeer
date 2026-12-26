@@ -82,8 +82,8 @@ Only tiny metadata/state lives in named volumes (`torrserver-config` and `data`)
 in TorrServer's RAM cache. Only the web port and the torrent port (`TORRENT_PORT`, TCP+UDP) are
 published; the engine API stays inside the compose network.
 
-- Small ARM boards: enable `docker-compose.limits.yml` via `.env` (64 MB cache, 2000 KB/s cap, 40 peers).
-- Optional disk-backed engine (`ikatson/rqbit`): `docker compose -f docker-compose.rqbit.yml up -d --build`.
+- Small ARM boards: enable `deploy/docker-compose.limits.yml` via `.env` (64 MB cache, 2000 KB/s cap, 40 peers).
+- Optional disk-backed engine (`ikatson/rqbit`): `docker compose -f deploy/docker-compose.rqbit.yml up -d --build`.
 - No ffmpeg: `WITH_FFMPEG=0` (MKV then opens in VLC).
 - Logs: `docker compose logs -f`.
 
@@ -91,12 +91,12 @@ published; the engine API stays inside the compose network.
 
 Needs Python 3.8+ (standard library only), [TorrServer](https://github.com/YouROK/TorrServer) (or
 [rqbit](https://github.com/ikatson/rqbit) 9.x with `ENGINE=rqbit`), and optionally
-`ffmpeg`/`ffprobe`. The bundled units in `systemd/` run the `rqbit` backend and expect the checkout
+`ffmpeg`/`ffprobe`. The bundled units in `deploy/systemd/` run the `rqbit` backend and expect the checkout
 at `~/reelpeer`; adjust `ExecStart` (or add a drop-in override) if yours lives elsewhere.
 
 ```bash
 git clone https://github.com/reelpeer/reelpeer ~/reelpeer && cd ~/reelpeer
-ln -sf "$PWD/systemd/reelpeer-rqbit.service" "$PWD/systemd/reelpeer.service" ~/.config/systemd/user/
+ln -sf "$PWD/deploy/systemd/reelpeer-rqbit.service" "$PWD/deploy/systemd/reelpeer.service" ~/.config/systemd/user/
 systemctl --user daemon-reload
 systemctl --user enable --now reelpeer-rqbit reelpeer
 sudo loginctl enable-linger "$USER"   # headless box: keep running without a login session
@@ -144,19 +144,19 @@ file inside a multi-file torrent), `exact` (found by id) and `mp4` (plays in the
 
 ## Files
 
-| File | |
+| Path | |
 |---|---|
-| `server.py` | HTTP server, stream proxy, pre-buffering, auto-cleanup |
-| `engine.py` | torrent engine backends: TorrServer (RAM ring buffer, default) and rqbit (disk) |
-| `sources.py` | Torznab client, plugin loading, merge by infohash |
-| `catalog.py` | Cinemeta / optional TMDB + Kitsu catalogue/metadata, maturity filtering, episode matching |
-| `hls.py` | on-the-fly HLS, desktop fMP4 audio remux, track probing, live sidecar WebVTT via ffmpeg |
-| `state.py` | settings, watchlist, watch progress (one JSON file) |
-| `index.html` | the whole UI |
+| `reelpeer/server.py` | HTTP server, stream proxy, pre-buffering, auto-cleanup |
+| `reelpeer/engine.py` | torrent engine backends: TorrServer (RAM ring buffer, default) and rqbit (disk) |
+| `reelpeer/sources.py` | Torznab client, plugin loading, merge by infohash |
+| `reelpeer/catalog.py` | Cinemeta / optional TMDB + Kitsu catalogue/metadata, maturity filtering, episode matching |
+| `reelpeer/hls.py` | on-the-fly HLS, desktop fMP4 audio remux, track probing, live sidecar WebVTT via ffmpeg |
+| `reelpeer/state.py` | settings, profiles, watchlist, watch progress (one JSON file) |
+| `web/` | single-page UI (`index.html`) and app icons |
 | `tests/` | unit tests: `python -m unittest discover -s tests` (no network needed) |
-| `Dockerfile`, `docker-compose*.yml`, `.env.example` | container setup (TorrServer default, rqbit optional) |
-| `systemd/` | user units (non-Docker install) |
-| `VERSION`, `CHANGELOG.md`, `release.sh` | version, release notes, release script |
+| `Dockerfile`, `docker-compose.yml`, `.env.example` | default TorrServer container stack |
+| `deploy/` | optional compose presets (`limits`, `rqbit`), `systemd/` units, and `release.sh` |
+| `VERSION`, `CHANGELOG.md`, `TODO.md` | version, release notes, roadmap |
 
 ## API
 
@@ -182,13 +182,13 @@ file inside a multi-file torrent), `exact` (found by id) and `mp4` (plays in the
 It runs on 32-bit ARM (`linux/arm/v7` multi-arch images for both Reelpeer and TorrServer). With the
 default TorrServer engine, video streams through a bounded RAM ring buffer so nothing is written to
 the SD card. Full-speed piece hashing can still saturate a weak CPU and make playback stall, so
-enable `docker-compose.limits.yml` (`TORRSERVER_CACHE_MB=64`, `TORRSERVER_RATE_KB=2000`,
+enable `deploy/docker-compose.limits.yml` (`TORRSERVER_CACHE_MB=64`, `TORRSERVER_RATE_KB=2000`,
 `TORRSERVER_PEERS=40`). Without ffmpeg, MKV plays in VLC only.
 
 ## Releases
 
 Versions follow [Semantic Versioning](https://semver.org/); see [CHANGELOG.md](CHANGELOG.md). To
-release: add a `## [x.y.z] - YYYY-MM-DD` section to `CHANGELOG.md`, then `./release.sh x.y.z`.
+release: add a `## [x.y.z] - YYYY-MM-DD` section to `CHANGELOG.md`, then `./deploy/release.sh x.y.z`.
 
 ## License
 

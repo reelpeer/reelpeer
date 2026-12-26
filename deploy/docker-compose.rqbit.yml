@@ -1,5 +1,5 @@
 # Optional: disk-backed stack using rqbit instead of TorrServer's RAM ring buffer.
-#   docker compose -f docker-compose.rqbit.yml up -d --build
+#   docker compose -f deploy/docker-compose.rqbit.yml up -d --build
 # Format 2.4 so legacy docker-compose 1.x reads it too.
 version: "2.4"
 
@@ -24,7 +24,7 @@ services:
 
   reelpeer:
     build:
-      context: .
+      context: ..
       args:
         WITH_FFMPEG: ${WITH_FFMPEG:-1}
         VERSION: ${VERSION:-dev}

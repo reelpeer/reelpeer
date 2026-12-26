@@ -17,34 +17,34 @@ feeds configured in Settings or from a plugin file outside the repo (`SOURCES_PL
 
 ## Layout
 
-| File | Role |
+| Path | Role |
 |---|---|
-| `server.py` | `ThreadingHTTPServer`: API routes, stream proxy with Range/HEAD, pre-buffering, auto-cleanup thread |
-| `engine.py` | torrent engine backends (`TorrServerEngine` RAM ring buffer, `RqbitEngine` disk-backed) |
-| `sources.py` | Torznab client (`parse_torznab`, `torznab_provider`), plugin loading (`plugin_providers`), 5-min search cache, `finalize()` merge by infohash, `text_search` / `id_search` + live generators `iter_text_search` / `iter_id_search` |
-| `catalog.py` | Cinemeta or optional TMDB (movies/TV) + Kitsu (anime) catalogue/metadata with a 30-min cache; certifications & maturity filtering; episode matching & `next_episode()` |
-| `hls.py` | on-the-fly HLS via ffmpeg (with `-ss` seek), desktop fMP4 audio remux (`remux_cmd`) with audio/subtitle selection & live sidecar WebVTT, track probing (`probe_info`); idle sessions reaped |
-| `state.py` | one JSON file: settings (prefs, sources, cleanup, torznab, tmdb), profiles (optional PBKDF2 PIN + maturity), per-profile prefs/watchlist/progress/recent, torrent context |
-| `index.html` | the whole UI (vanilla JS, hash routes `#home`, `#search`, `#browse/...`, `#title/...`, `#settings`) |
+| `reelpeer/server.py` | `ThreadingHTTPServer`: API routes, stream proxy with Range/HEAD, pre-buffering, auto-cleanup thread |
+| `reelpeer/engine.py` | torrent engine backends (`TorrServerEngine` RAM ring buffer, `RqbitEngine` disk-backed) |
+| `reelpeer/sources.py` | Torznab client (`parse_torznab`, `torznab_provider`), plugin loading (`plugin_providers`), 5-min search cache, `finalize()` merge by infohash, `text_search` / `id_search` + live generators `iter_text_search` / `iter_id_search` |
+| `reelpeer/catalog.py` | Cinemeta or optional TMDB (movies/TV) + Kitsu (anime) catalogue/metadata with a 30-min cache; certifications & maturity filtering; episode matching & `next_episode()` |
+| `reelpeer/hls.py` | on-the-fly HLS via ffmpeg (with `-ss` seek), desktop fMP4 audio remux (`remux_cmd`) with audio/subtitle selection & live sidecar WebVTT, track probing (`probe_info`); idle sessions reaped |
+| `reelpeer/state.py` | one JSON file: settings (prefs, sources, cleanup, torznab, tmdb), profiles (optional PBKDF2 PIN + maturity), per-profile prefs/watchlist/progress/recent, torrent context |
+| `web/` | the whole UI (`index.html`, vanilla JS, hash routes `#home`, `#search`, `#browse/...`, `#title/...`, `#settings`) + app icons |
 | `tests/test_core.py` | unit tests, no network |
-| `Dockerfile`, `docker-compose*.yml` | Alpine image + `ghcr.io/yourok/torrserver` (default) or `ikatson/rqbit` (optional); compose **format 2.4** |
-| `VERSION`, `CHANGELOG.md`, `release.sh` | versioning and releases |
+| `Dockerfile`, `docker-compose.yml` | Alpine image + `ghcr.io/yourok/torrserver` (default); compose **format 2.4** |
+| `deploy/` | `docker-compose.limits.yml`, `docker-compose.rqbit.yml`, `systemd/` user units, and `release.sh` |
+| `VERSION`, `CHANGELOG.md`, `TODO.md` | versioning, release notes, roadmap |
 
 ## Commands
 
 ```bash
-python -m unittest discover -s tests                 # tests (stdlib only, no network)
-python -m py_compile *.py                            # syntax check
-PORT=8772 ENGINE=torrserver ENGINE_URL=http://127.0.0.1:8090 python3 -I server.py  # against TorrServer
-PORT=8772 ENGINE=rqbit RQBIT_URL=http://127.0.0.1:3030 python3 -I server.py        # against rqbit
-docker compose up -d --build                                                        # TorrServer stack (default)
-docker compose -f docker-compose.rqbit.yml up -d --build                            # rqbit stack (disk-backed)
-./release.sh x.y.z                                    # release (needs a "## [x.y.z] - date" CHANGELOG section)
+python -m unittest discover -s tests                         # tests (stdlib only, no network)
+python -m py_compile reelpeer/*.py tests/*.py                # syntax check
+PORT=8772 ENGINE=torrserver ENGINE_URL=http://127.0.0.1:8090 python3 -I reelpeer/server.py
+PORT=8772 ENGINE=rqbit RQBIT_URL=http://127.0.0.1:3030 python3 -I reelpeer/server.py
+docker compose up -d --build                                 # TorrServer stack (default)
+docker compose -f deploy/docker-compose.rqbit.yml up -d --build  # rqbit stack (disk-backed)
+./deploy/release.sh x.y.z                                    # release (needs a "## [x.y.z] - date" CHANGELOG section)
 ```
 
 CI-style run (read-only mount): `docker run --rm -v "$PWD:/src:ro" -w /src -e PYTHONDONTWRITEBYTECODE=1
--e PYTHONPYCACHEPREFIX=/tmp/pycache python:3.12-alpine sh -c 'python -m py_compile *.py && python -m
-unittest discover -s tests'` (`py_compile` always writes `.pyc`, hence `PYTHONPYCACHEPREFIX`).
+-e PYTHONPYCACHEPREFIX=/tmp/pycache python:3.12-alpine sh -c 'find . -maxdepth 2 -name "*.py" -exec python -m py_compile {} + && python -m unittest discover -s tests'` (`py_compile` always writes `.pyc`, hence `PYTHONPYCACHEPREFIX`).
 
 ## Conventions
 

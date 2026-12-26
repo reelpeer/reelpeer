@@ -24,7 +24,10 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python -I skips the script dir
+APP_DIR = os.path.dirname(os.path.abspath(__file__))
+ROOT_DIR = os.path.dirname(APP_DIR)
+WEB_DIR = os.path.join(ROOT_DIR, "web")
+sys.path.insert(0, APP_DIR)  # python -I skips the script dir; also keeps `import sources` working for plugins
 import catalog  # noqa: E402
 import engine  # noqa: E402
 import hls  # noqa: E402
@@ -35,7 +38,7 @@ ENG = engine.from_env()
 EngineError = engine.EngineError
 LISTEN = os.environ.get("LISTEN", "0.0.0.0")
 PORT = int(os.environ.get("PORT", "8772"))
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = WEB_DIR
 UA = sources.UA
 VIDEO_EXT = (".mp4", ".mkv", ".avi", ".m4v", ".mov", ".webm", ".ts", ".wmv")
 HASH_RE = re.compile(r"^[0-9a-f]{40}$")
@@ -53,7 +56,7 @@ class AuthError(Exception):   # 401: no (valid) profile chosen
 class Forbidden(Exception):   # 403: not allowed for this profile
     pass
 try:
-    with open(os.path.join(HERE, "VERSION")) as _f:
+    with open(os.path.join(ROOT_DIR, "VERSION")) as _f:
         VERSION = _f.read().strip() or "dev"
 except OSError:
     VERSION = "dev"

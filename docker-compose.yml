@@ -1,6 +1,6 @@
 # Reelpeer + TorrServer (in-memory ring-buffer torrent streaming, no video files saved to disk).
 #   docker compose up -d --build        then open http://<server-ip>:8772
-# For disk-backed downloads with rqbit instead, use: docker compose -f docker-compose.rqbit.yml up -d --build
+# For disk-backed downloads with rqbit instead, use: docker compose -f deploy/docker-compose.rqbit.yml up -d --build
 # Settings: copy .env.example to .env and adjust.
 # Format 2.4 so legacy docker-compose 1.x (e.g. on small ARM boards) reads it too; the project
 # name comes from COMPOSE_PROJECT_NAME in .env or `-p reelpeer`.

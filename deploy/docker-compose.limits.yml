@@ -1,5 +1,5 @@
 # Optional: cap the default TorrServer engine for small boards (RAM cache, download rate, peers).
-# Enable with COMPOSE_FILE=docker-compose.yml:docker-compose.limits.yml (see .env.example).
+# Enable with COMPOSE_FILE=docker-compose.yml:deploy/docker-compose.limits.yml (see .env.example).
 version: "2.4"
 services:
   reelpeer:

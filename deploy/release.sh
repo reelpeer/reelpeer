@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Make a release:  ./release.sh 0.2.0
+# Make a release:  ./deploy/release.sh 1.0.1
 #
-# Before running: add a "## [0.2.0] - YYYY-MM-DD" section to CHANGELOG.md describing the changes.
-# It then: writes VERSION, commits "Release v0.2.0", creates an annotated tag, pushes both,
-# creates the GitHub Release (notes = that CHANGELOG section) and builds reelpeer:0.2.0 + :latest.
+# Before running: add a "## [1.0.1] - YYYY-MM-DD" section to CHANGELOG.md describing the changes.
+# It then: writes VERSION, commits "Release v1.0.1", creates an annotated tag, pushes both,
+# creates the GitHub Release (notes = that CHANGELOG section) and builds reelpeer:1.0.1 + :latest.
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 
 ver="${1:-}"
 [[ "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "usage: $0 MAJOR.MINOR.PATCH" >&2; exit 1; }

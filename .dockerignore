@@ -5,8 +5,11 @@
 .env.*
 __pycache__
 *.pyc
-systemd
+deploy
+tests
 README.md
+CHANGELOG.md
+TODO.md
 docker-compose*.yml
 Dockerfile
 CLAUDE*.md
