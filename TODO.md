@@ -9,6 +9,6 @@ Planned work for upcoming releases:
 - [ ] Add a PR/push CI workflow running `py_compile`, `unittest`, and JS syntax checks.
 
 ## Public Launch Prep
-- [ ] Add screenshots/GIFs to `README.md`.
+- [x] Add screenshots/GIFs to `README.md` (`python3 scripts/screenshots.py`).
 - [ ] Add GitHub issue templates and contributing guide.
 - [ ] Flip `reelpeer/reelpeer` to public once ready.

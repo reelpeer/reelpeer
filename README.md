@@ -17,6 +17,27 @@ browser ──► server.py (:8772) ──► catalogue: Cinemeta (or optional T
        or   /hls/… /hlss/…                 (MKV repackaged for Safari, optional subtitles)
 ```
 
+## Screenshots
+
+| Home (Desktop) | Focused Episode Sheet |
+|---|---|
+| ![Home](docs/screenshots/home.png) | ![Episode stream sheet](docs/screenshots/episode-sheet.png) |
+
+| Custom Player + Subtitles & Tracks | Profiles & PIN Keypad |
+|---|---|
+| ![Desktop custom player](docs/screenshots/player.png) | ![Profiles and PIN keypad](docs/screenshots/profiles-pin.png) |
+
+<details>
+<summary>Mobile PWA view (390×844)</summary>
+
+<p align="center">
+  <img src="docs/screenshots/mobile.png" alt="Mobile Home view" width="320">
+</p>
+
+</details>
+
+*Screenshots are generated automatically in isolated demo mode via `python3 scripts/screenshots.py`.*
+
 ## Features
 
 - **Home**: Continue watching (with automatic **Up next** for finished episodes), My watchlist,
@@ -156,6 +177,8 @@ file inside a multi-file torrent), `exact` (found by id) and `mp4` (plays in the
 | `tests/` | unit tests: `python -m unittest discover -s tests` (no network needed) |
 | `Dockerfile`, `docker-compose.yml`, `.env.example` | default TorrServer container stack |
 | `deploy/` | optional compose presets (`limits`, `rqbit`), `systemd/` units, and `release.sh` |
+| `scripts/` | `screenshots.py` (automated demo-mode README screenshot generator) |
+| `docs/screenshots/` | README screenshots |
 | `VERSION`, `CHANGELOG.md`, `TODO.md` | version, release notes, roadmap |
 
 ## API
