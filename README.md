@@ -1,0 +1,204 @@
+# Reelpeer
+
+A self-hosted, mobile-first web app to browse movies, TV and anime, find torrents through **your own
+indexers**, and stream them in the browser or VLC from a RAM ring buffer without saving video files
+to disk (with an optional disk-backed engine). It works well as an iPhone home-screen app.
+
+**Reelpeer doesn't include any torrent sites.** You connect it to sources you choose, usually a
+Torznab feed from your own [Jackett](https://github.com/Jackett/Jackett) or
+[Prowlarr](https://github.com/Prowlarr/Prowlarr). Use it for content you have the right to download.
+
+```
+browser ──► server.py (:8772) ──► catalogue: Cinemeta (or optional TMDB) + Kitsu (anime) metadata
+   ▲                 │          ──► sources:   your Torznab feeds (+ optional local plugin)
+   │                 └────────────► engine:    TorrServer (:8090, RAM ring buffer) or rqbit (:3030, disk)
+   └── plays /stream/<hash>/<idx>/<name>   (proxied from engine, Range/seek supported)
+       or   /remux/…                       (desktop fMP4 audio remux + live sidecar WebVTT)
+       or   /hls/… /hlss/…                 (MKV repackaged for Safari, optional subtitles)
+```
+
+## Features
+
+- **Home**: Continue watching (with automatic **Up next** for finished episodes), My watchlist,
+  popular / featured / new movies, popular TV, trending and top-rated anime.
+- **Browse** Movies, TV shows and Anime by category and genre, with per-tab search, infinite scroll,
+  four thumbnail styles (grid, large, list, wide), and optional **TMDB** catalogue support (with age
+  rating badges).
+- **Title pages**: plot, rating, age certification, cast, trailer; seasons and episodes for TV and
+  anime, with watched and progress marks.
+- **Sources**: any number of Torznab feeds, set up in Settings with a Test button. Results stream in
+  progressively as each indexer answers and are cached for 5 minutes. Title pages ask your indexers
+  by IMDb id (`t=movie`, `t=tvsearch` with season and episode) and by name; anime and the Search tab
+  search by name. Results from all feeds are merged by infohash.
+- **Auto-play**: a ▶ Play button picks the best release by your profile's preferences (quality, 4K,
+  size limits, minimum seeds, HEVC, CAM, English, prefer MP4, preferred anime release groups), with
+  Resume and Next Episode auto-advance.
+- **Release list** with quality filters, Hide CAM, sorting, a recommended pick, and a season-pack
+  file picker (`☰`).
+- **Playback**: MP4 plays directly in the browser; on desktop, MKV is remuxed on the fly to
+  fragmented MP4 (video copied, EAC3/AC3/DTS audio converted to AAC stereo) inside a unified custom
+  player with full-length seeking, theater maximize (`T`), fullscreen (`F`), embedded audio/subtitle
+  track switching, and local `.srt`/`.vtt` upload with sync nudge. On Safari/iPhone, MKV streams as
+  on-the-fly HLS with optional WebVTT subtitles. Open in VLC works everywhere.
+- **Pre-buffering** before the player opens, so playback starts smoothly.
+- **RAM streaming (default) or disk-backed**: TorrServer streams through a bounded in-memory ring
+  buffer (zero video files saved to disk) and clears idle streams automatically. The optional
+  `rqbit` backend downloads to disk with auto-cleanup (`idle_hours`, `max_gb`) and a free-space
+  guard. Stop removes immediately on either backend.
+- **Profiles & household**: a "Who's watching?" screen where each profile has its own search
+  history, playback preferences, active streams, Continue watching, and watchlist. Admins can set
+  optional 4–8 digit PINs (with an on-screen keypad) and Kids/Teen age limits per profile.
+- **Native Android & Android TV client**: companion app (`reelpeer-android`, Kotlin + Jetpack
+  Compose + Media3) that connects to any Reelpeer `v0.5.0+` server and decodes
+  MKV/HEVC/multi-audio/subtitles directly on-device with zero server-side ffmpeg required.
+
+## Security
+
+**Reelpeer is designed for trusted networks.** Optional profile PINs help keep household profiles
+(such as admin settings or adult titles) separated on shared devices, but Reelpeer is not a hardened
+internet-facing authentication system. Run it on a home network or behind a VPN (WireGuard,
+Tailscale, …). Don't expose it directly to the internet; if you must, put it behind a reverse proxy
+that requires authentication.
+
+Torrenting shares data from your IP address with other peers. Downloading or sharing copyrighted
+material may be illegal where you live. Consider running the engine behind a VPN.
+
+## Run with Docker (recommended)
+
+Two containers: `reelpeer` (this app, Alpine + Python, ~290 MB with ffmpeg, ~75 MB without) and the
+official `ghcr.io/yourok/torrserver` engine (RAM ring-buffer streaming, no video files saved to
+disk). Works on amd64, arm64 and 32-bit ARM.
+
+```bash
+cp .env.example .env          # optional: ports, RAM cache size, ffmpeg on/off
+docker compose up -d --build
+```
+
+Open `http://<server-ip>:8772`, go to **Settings → Sources → Add Torznab feed**, and paste a feed
+URL and API key from Jackett or Prowlarr (in Prowlarr: an indexer's *Copy Torznab URL*, the API key
+is under Settings → General). Press **Test**, then **Save settings**.
+
+Only tiny metadata/state lives in named volumes (`torrserver-config` and `data`); video data stays
+in TorrServer's RAM cache. Only the web port and the torrent port (`TORRENT_PORT`, TCP+UDP) are
+published; the engine API stays inside the compose network.
+
+- Small ARM boards: enable `docker-compose.limits.yml` via `.env` (64 MB cache, 2000 KB/s cap, 40 peers).
+- Optional disk-backed engine (`ikatson/rqbit`): `docker compose -f docker-compose.rqbit.yml up -d --build`.
+- No ffmpeg: `WITH_FFMPEG=0` (MKV then opens in VLC).
+- Logs: `docker compose logs -f`.
+
+## Install without Docker (systemd user services)
+
+Needs Python 3.8+ (standard library only), [TorrServer](https://github.com/YouROK/TorrServer) (or
+[rqbit](https://github.com/ikatson/rqbit) 9.x with `ENGINE=rqbit`), and optionally
+`ffmpeg`/`ffprobe`. The bundled units in `systemd/` run the `rqbit` backend and expect the checkout
+at `~/reelpeer`; adjust `ExecStart` (or add a drop-in override) if yours lives elsewhere.
+
+```bash
+git clone https://github.com/reelpeer/reelpeer ~/reelpeer && cd ~/reelpeer
+ln -sf "$PWD/systemd/reelpeer-rqbit.service" "$PWD/systemd/reelpeer.service" ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now reelpeer-rqbit reelpeer
+sudo loginctl enable-linger "$USER"   # headless box: keep running without a login session
+```
+
+| Setting (env) | Default | |
+|---|---|---|
+| `PORT` | `8772` | web UI port |
+| `LISTEN` | `0.0.0.0` | bind address |
+| `ENGINE` | `torrserver` | `torrserver` (RAM ring buffer) or `rqbit` (disk); auto-selects `rqbit` if only `RQBIT_URL` is set |
+| `ENGINE_URL` | `http://127.0.0.1:8090` | engine HTTP API (`http://127.0.0.1:3030` for `rqbit`) |
+| `TORRSERVER_CACHE_MB` | `64` | RAM ring-buffer size in MB (`128` in `docker-compose.yml`) |
+| `TORRSERVER_RATE_KB` | `0` | download rate cap in KB/s (`0` = unlimited) |
+| `TORRSERVER_PEERS` | `50` | max peer connections |
+| `TORRSERVER_PORT` | `4240` | BitTorrent listen port configured on TorrServer |
+| `TORRSERVER_DISCONNECT_S` | `60` | seconds after pause before TorrServer evicts the RAM buffer |
+| `RQBIT_URL` | `http://127.0.0.1:3030` | rqbit API (optional `rqbit` backend) |
+| `DOWNLOAD_DIR` | `~/Videos/reelpeer` | must match rqbit's output folder (`rqbit` mode only) |
+| `RESERVE_GB` | `1` | disk space always kept free (`rqbit` mode only) |
+| `HLS_DIR` | `~/.cache/reelpeer-hls` | temporary HLS files |
+| `STATE_FILE` | `~/.local/share/reelpeer/state.json` | settings, watchlist, progress |
+| `SOURCES_PLUGIN` | (none) | optional local sources plugin, see below |
+
+## Sources plugin (optional)
+
+Besides Torznab, Reelpeer can load one local Python file (`SOURCES_PLUGIN=/path/to/plugin.py`; with
+Docker, mount it read-only and set the variable). The file defines `PROVIDERS`, a list of dicts:
+
+```python
+import sources as S   # helpers: S.get_json, S.magnet_for, S.parse_size, S.HASH_RE, S.TRACKERS
+
+def my_search(q, kind=None):          # kind: "movie", "series", "anime" or None (Search tab)
+    return [{"title": "...", "hash": "<40-hex infohash>", "magnet": "", "seeds": 0, "peers": 0,
+             "bytes": 0, "provider": "My source"}]
+
+def my_lookup(kind, imdb_or_kitsu_id, season, episode):   # optional, for title pages
+    return None                                            # or a list like above
+
+PROVIDERS = [{"id": "my-source", "label": "My source", "text_search": my_search,
+              "id_search": my_lookup, "text_on_title_pages": True}]
+```
+
+Plugin providers appear in Settings with an on/off switch. Results may also carry `file_idx` (the
+file inside a multi-file torrent), `exact` (found by id) and `mp4` (plays in the browser).
+
+## Files
+
+| File | |
+|---|---|
+| `server.py` | HTTP server, stream proxy, pre-buffering, auto-cleanup |
+| `engine.py` | torrent engine backends: TorrServer (RAM ring buffer, default) and rqbit (disk) |
+| `sources.py` | Torznab client, plugin loading, merge by infohash |
+| `catalog.py` | Cinemeta / optional TMDB + Kitsu catalogue/metadata, maturity filtering, episode matching |
+| `hls.py` | on-the-fly HLS, desktop fMP4 audio remux, track probing, live sidecar WebVTT via ffmpeg |
+| `state.py` | settings, watchlist, watch progress (one JSON file) |
+| `index.html` | the whole UI |
+| `tests/` | unit tests: `python -m unittest discover -s tests` (no network needed) |
+| `Dockerfile`, `docker-compose*.yml`, `.env.example` | container setup (TorrServer default, rqbit optional) |
+| `systemd/` | user units (non-Docker install) |
+| `VERSION`, `CHANGELOG.md`, `release.sh` | version, release notes, release script |
+
+## API
+
+| Endpoint | Does |
+|---|---|
+| `GET /api/config` | app name, version, features |
+| `GET /api/options` · `GET /api/catalog?type=&cat=&genre=&skip=&search=` · `GET /api/meta?type=&id=` | catalogue |
+| `GET /api/search?q=` · `GET /api/search/live?q=` | text search across your sources (JSON or live SSE) |
+| `GET /api/streams?…` · `GET /api/streams/live?…` | sources for a title or episode (JSON or live SSE) |
+| `POST /api/play {magnet, file_idx?, file?, ctx?, season?, episode?, ep?, abs?}` | add a magnet or `.torrent` URL, select the video file, and prepare streaming |
+| `GET /api/files?id=` · `POST /api/switch {id, idx?\|hint?, ctx?}` | list video files in a torrent and switch files in-place |
+| `GET /api/media?id=&idx=` · `GET /api/sublive?sid=&off=` | probe duration/audio/subtitle tracks; poll live sidecar WebVTT cues |
+| `POST /api/prebuffer {id}` · `GET /api/prebuffer?id=` | pre-buffering |
+| `GET /api/now` · `POST /api/stop {id}` | active streams; stop removes from engine (and deletes files in `rqbit` mode) |
+| `GET/POST /api/settings` · `POST /api/prefs` · `POST /api/sources/test` · `POST /api/tmdb/test` | admin settings, per-profile playback prefs, feed/TMDB key tests (secrets are never returned) |
+| `GET /api/me` · `GET /api/profiles` · `POST /api/session {id, pin?}` · `POST /api/session/end` | current profile, profile list, pick / leave a profile (cookie) |
+| `GET/POST /api/users` · `POST /api/users/update` · `POST /api/users/delete` | manage profiles, roles, maturity limits, and optional PINs (admin) |
+| `GET/POST /api/watchlist` · `GET/POST /api/progress` · `GET /api/upnext` · `GET /api/next` · `GET/POST /api/recent` | per-profile watchlist, watch progress, Up next, next episode, search history |
+| `GET /stream/{hash}/{idx}/{name}` · `GET /remux/…` · `GET /hls/…` · `GET /hlss/…` | video (Range), desktop fMP4 remux (`?a=&s=&sid=`), HLS, HLS + subtitles |
+
+## Running on a small ARM board
+
+It runs on 32-bit ARM (`linux/arm/v7` multi-arch images for both Reelpeer and TorrServer). With the
+default TorrServer engine, video streams through a bounded RAM ring buffer so nothing is written to
+the SD card. Full-speed piece hashing can still saturate a weak CPU and make playback stall, so
+enable `docker-compose.limits.yml` (`TORRSERVER_CACHE_MB=64`, `TORRSERVER_RATE_KB=2000`,
+`TORRSERVER_PEERS=40`). Without ffmpeg, MKV plays in VLC only.
+
+## Releases
+
+Versions follow [Semantic Versioning](https://semver.org/); see [CHANGELOG.md](CHANGELOG.md). To
+release: add a `## [x.y.z] - YYYY-MM-DD` section to `CHANGELOG.md`, then `./release.sh x.y.z`.
+
+## License
+
+AGPL-3.0, see [LICENSE](LICENSE).
+
+Reelpeer interacts with third-party software and services in separate processes/containers under
+their own licences:
+
+- [TorrServer](https://github.com/YouROK/TorrServer) — GPL-3.0 (separate container, HTTP API)
+- [rqbit](https://github.com/ikatson/rqbit) — Apache-2.0 (optional separate container, HTTP API)
+- [FFmpeg](https://ffmpeg.org/) — LGPL-2.1+ / GPL-2.0+ (optional Alpine `ffmpeg` package when built
+  with `WITH_FFMPEG=1`; source packages provided by Alpine Linux)
+- Cinemeta, Kitsu, and whatever Torznab/plugin sources you configure.

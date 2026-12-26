@@ -1,0 +1,54 @@
+# Changelog
+
+All notable changes to Reelpeer. Versions follow [Semantic Versioning](https://semver.org/):
+MAJOR for breaking changes, MINOR for new features, PATCH for fixes.
+
+## [1.0.0] - 2026-12-27
+
+Initial 1.0.0 release.
+
+### Browse & Discover
+- Home screen with **Continue watching** (including automatic **Up next** for finished episodes),
+  **My watchlist**, and curated rows for movies, TV shows, and anime.
+- Movies, TV shows, and Anime tabs with categories, genres, per-tab search, infinite scroll, and
+  four thumbnail styles (grid, large, list, wide).
+- Title pages with plot, rating, age certification badges, cast, director, and trailer; seasons
+  and episodes with watched and progress indicators.
+- Built-in Cinemeta (movies/TV) and Kitsu (anime) catalogues, plus optional user-supplied **TMDB**
+  API key / v4 Read Access Token support (stored server-side only, with a Test button).
+
+### Sources (Bring Your Own)
+- Ships zero hardcoded torrent sites. Add any number of Torznab feeds (Jackett, Prowlarr) in
+  Settings with a Test button (API keys are never sent back to the browser), or load an optional
+  local plugin via `SOURCES_PLUGIN`.
+- Progressive live SSE search results (`/api/search/live`, `/api/streams/live`), 5-minute result
+  caching, IMDb/Kitsu ID lookups merged by infohash, and magnet + `.torrent` URL support.
+
+### Streaming & Playback
+- **TorrServer** RAM ring-buffer streaming engine by default (`ghcr.io/yourok/torrserver:MatriX.153`,
+  multi-arch including `linux/arm/v7`, zero video files written to disk), with optional disk-backed
+  **rqbit** (`docker-compose.rqbit.yml`).
+- Unified custom HTML5 desktop video player with full-length scrub bar, keyboard shortcuts
+  (`Space`/`K`, `←`/`→`, `M`, `T` maximize, `F` fullscreen), on-the-fly fragmented-MP4 audio remux
+  (`/remux/...`, video copy + EAC3/AC3/DTS → AAC stereo), and fast `-ss` input-level seek/resume.
+- In-player **Subtitles & Audio track picker**: single-pass embedded MKV/MP4 audio & text subtitle
+  selection (`/api/media`, `/api/sublive`), local `.srt`/`.vtt` upload with timing sync nudge, and
+  Safari/iOS on-the-fly HLS with optional WebVTT subtitles.
+- One-tap **Auto-play** scoring with Resume, **Next Episode** + 10-second auto-advance popup,
+  pre-buffering, nested season-pack file picker (`/api/files`, `/api/switch`), Open in VLC, and
+  compact Now Streaming drawer.
+
+### Profiles & Household
+- Multi-profile "Who's watching?" screen with per-profile search history, active streams,
+  Continue watching, watchlist, and playback preferences (`POST /api/prefs`).
+- Optional 4–8 digit profile PIN with a 3×4 numeric keypad (PBKDF2-SHA256 hash + cookie version
+  invalidation) and Kids/Teen age limits.
+
+### Deployment & Security
+- Standard-library-only Python 3.8+ server with Alpine Docker image (`WITH_FFMPEG=1` or `0`),
+  Docker Compose format 2.4 (`docker-compose.yml`, `docker-compose.limits.yml`,
+  `docker-compose.rqbit.yml`), and systemd user units.
+- `HttpOnly` session cookies, `Content-Type: application/json` CSRF enforcement on `POST` routes,
+  `X-Forwarded-Proto: https` reverse-proxy support, and **AGPL-3.0** license.
+
+[1.0.0]: ../../releases/tag/v1.0.0

@@ -1,0 +1,11 @@
+[Unit]
+Description=Reelpeer torrent engine (rqbit, HTTP API on 127.0.0.1:3030)
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/rqbit --http-api-listen-addr 127.0.0.1:3030 server start --persistence-location %h/.local/share/reelpeer/rqbit %h/Videos/reelpeer
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

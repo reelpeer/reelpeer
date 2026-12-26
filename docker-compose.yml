@@ -1,0 +1,49 @@
+# Reelpeer + TorrServer (in-memory ring-buffer torrent streaming, no video files saved to disk).
+#   docker compose up -d --build        then open http://<server-ip>:8772
+# For disk-backed downloads with rqbit instead, use: docker compose -f docker-compose.rqbit.yml up -d --build
+# Settings: copy .env.example to .env and adjust.
+# Format 2.4 so legacy docker-compose 1.x (e.g. on small ARM boards) reads it too; the project
+# name comes from COMPOSE_PROJECT_NAME in .env or `-p reelpeer`.
+version: "2.4"
+
+services:
+  torrserver:
+    image: ghcr.io/yourok/torrserver:MatriX.153
+    restart: unless-stopped
+    # API on :8090 inside the compose network only (not published); torrent traffic on 4240.
+    environment:
+      TS_PORT: "8090"
+      TS_CONF_PATH: /opt/ts/config
+      TS_LOG_PATH: /opt/ts/log/ts.log
+      TS_TORR_DIR: /opt/ts/torrents
+    volumes:
+      - torrserver-config:/opt/ts/config
+    ports:
+      - "${TORRENT_PORT:-4240}:4240/tcp"
+      - "${TORRENT_PORT:-4240}:4240/udp"
+
+  reelpeer:
+    build:
+      context: .
+      args:
+        WITH_FFMPEG: ${WITH_FFMPEG:-1}
+        VERSION: ${VERSION:-dev}
+    image: reelpeer:local
+    restart: unless-stopped
+    depends_on:
+      - torrserver
+    environment:
+      ENGINE: torrserver
+      ENGINE_URL: http://torrserver:8090
+      TORRSERVER_CACHE_MB: ${TORRSERVER_CACHE_MB:-128}
+      TORRSERVER_RATE_KB: ${TORRSERVER_RATE_KB:-0}
+      TORRSERVER_PEERS: ${TORRSERVER_PEERS:-50}
+      TORRSERVER_PORT: "4240"
+    volumes:
+      - data:/data                   # settings, watchlist, progress
+    ports:
+      - "${PORT:-8772}:8772"
+
+volumes:
+  torrserver-config:
+  data:

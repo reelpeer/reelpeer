@@ -1,0 +1,9 @@
+# Optional: cap the default TorrServer engine for small boards (RAM cache, download rate, peers).
+# Enable with COMPOSE_FILE=docker-compose.yml:docker-compose.limits.yml (see .env.example).
+version: "2.4"
+services:
+  reelpeer:
+    environment:
+      TORRSERVER_CACHE_MB: ${TORRSERVER_CACHE_MB:-64}
+      TORRSERVER_RATE_KB: ${TORRSERVER_RATE_KB:-2000}
+      TORRSERVER_PEERS: ${TORRSERVER_PEERS:-40}

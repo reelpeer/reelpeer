@@ -1,0 +1,49 @@
+# Optional: disk-backed stack using rqbit instead of TorrServer's RAM ring buffer.
+#   docker compose -f docker-compose.rqbit.yml up -d --build
+# Format 2.4 so legacy docker-compose 1.x reads it too.
+version: "2.4"
+
+services:
+  rqbit:
+    image: ikatson/rqbit:9.1.0
+    restart: unless-stopped
+    # API on 0.0.0.0:3030 inside the compose network only (not published); torrent traffic on 4240.
+    command:
+      - server
+      - start
+      - /home/rqbit/downloads
+    environment:
+      RQBIT_HTTP_API_LISTEN_ADDR: 0.0.0.0:3030
+      RQBIT_LISTEN_PORT: "4240"
+    volumes:
+      - downloads:/home/rqbit/downloads
+      - rqbit-db:/home/rqbit/db
+    ports:
+      - "${TORRENT_PORT:-4240}:4240/tcp"
+      - "${TORRENT_PORT:-4240}:4240/udp"
+
+  reelpeer:
+    build:
+      context: .
+      args:
+        WITH_FFMPEG: ${WITH_FFMPEG:-1}
+        VERSION: ${VERSION:-dev}
+    image: reelpeer:local
+    restart: unless-stopped
+    depends_on:
+      - rqbit
+    environment:
+      ENGINE: rqbit
+      ENGINE_URL: http://rqbit:3030
+      DOWNLOAD_DIR: /downloads
+      RESERVE_GB: ${RESERVE_GB:-1}
+    volumes:
+      - downloads:/downloads:ro      # same volume as the engine: free-space check
+      - data:/data                   # settings, watchlist, progress
+    ports:
+      - "${PORT:-8772}:8772"
+
+volumes:
+  downloads:
+  rqbit-db:
+  data:

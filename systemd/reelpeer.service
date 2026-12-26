@@ -1,0 +1,14 @@
+[Unit]
+Description=Reelpeer web app (search + stream; UI on :8772)
+After=network-online.target reelpeer-rqbit.service
+Wants=reelpeer-rqbit.service
+
+[Service]
+Environment=ENGINE=rqbit
+Environment=RQBIT_URL=http://127.0.0.1:3030
+ExecStart=/usr/bin/python3 -I %h/reelpeer/server.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
