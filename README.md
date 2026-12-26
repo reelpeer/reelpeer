@@ -8,13 +8,42 @@ to disk (with an optional disk-backed engine). It works well as an iPhone home-s
 Torznab feed from your own [Jackett](https://github.com/Jackett/Jackett) or
 [Prowlarr](https://github.com/Prowlarr/Prowlarr). Use it for content you have the right to download.
 
-```
-browser ──► server.py (:8772) ──► catalogue: Cinemeta (or optional TMDB) + Kitsu (anime) metadata
-   ▲                 │          ──► sources:   your Torznab feeds (+ optional local plugin)
-   │                 └────────────► engine:    TorrServer (:8090, RAM ring buffer) or rqbit (:3030, disk)
-   └── plays /stream/<hash>/<idx>/<name>   (proxied from engine, Range/seek supported)
-       or   /remux/…                       (desktop fMP4 audio remux + live sidecar WebVTT)
-       or   /hls/… /hlss/…                 (MKV repackaged for Safari, optional subtitles)
+```mermaid
+flowchart TB
+    subgraph Clients["Clients"]
+        direction LR
+        Web["Web / Mobile PWA"]
+        Android["Android & Android TV (Media3)"]
+        VLC["VLC / External Player"]
+    end
+
+    subgraph Server["Reelpeer Server (:8772 · stdlib Python)"]
+        direction LR
+        API["API, Profiles & State"]
+        Direct["/stream/... (Direct Range proxy)"]
+        FFmpeg["/remux/... & /hls/... (Optional FFmpeg)"]
+    end
+
+    subgraph Backends["Metadata, Your Sources & Engine"]
+        direction LR
+        Cat["Catalogue: Cinemeta / TMDB + Kitsu"]
+        Src["Your Sources: Torznab + optional plugin"]
+        Eng["Engine: TorrServer RAM (:8090) or rqbit Disk (:3030)"]
+    end
+
+    Web <-->|"UI & REST / SSE"| API
+    Android <-->|"REST API"| API
+
+    API --> Cat
+    API --> Src
+    API <-->|"Add / Status / Stop"| Eng
+
+    Eng --> Direct
+    Direct -->|"Raw MKV / HEVC / MP4"| Android
+    Direct -->|"Raw stream"| VLC
+    Direct -->|"MP4 direct"| Web
+    Direct -->|"MKV in browser"| FFmpeg
+    FFmpeg -->|"fMP4 + WebVTT / Safari HLS"| Web
 ```
 
 ## Screenshots
