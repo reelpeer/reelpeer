@@ -9,5 +9,5 @@ Planned work for upcoming releases:
 
 ## Public Launch Prep
 - [x] Add screenshots/GIFs to `README.md` (`python3 scripts/screenshots.py`).
-- [ ] Add GitHub issue templates and contributing guide.
+- [x] Add GitHub issue templates and contributing guide.
 - [x] Flip `reelpeer/reelpeer` to public.

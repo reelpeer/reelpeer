@@ -1,0 +1,25 @@
+name: Feature Request
+description: Suggest an improvement or new capability for Reelpeer
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What are you trying to do that Reelpeer doesn't support yet?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: How would you like this to work?
+    validations:
+      required: true
+  - type: checkboxes
+    id: policy
+    attributes:
+      label: Scope check
+      options:
+        - label: This request does not ask to bundle any torrent sites or scrapers into Reelpeer.
+          required: true

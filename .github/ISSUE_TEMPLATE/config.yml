@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Reelpeer Website & Docs
+    url: https://reelpeer.github.io/
+    about: Installation guide, Android & TV setup, iPhone PWA guide, and FAQ
+  - name: Reelpeer Android & Android TV Issues
+    url: https://github.com/reelpeer/reelpeer-android/issues
+    about: Report issues specific to the native Android / Android TV app

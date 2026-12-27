@@ -1,0 +1,48 @@
+name: Bug Report
+description: Report a bug in Reelpeer server or web UI
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Describe the bug clearly, including what you expected to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Click ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Reelpeer version & image tag
+      placeholder: "e.g. v1.3.0 (:latest or :lite)"
+    validations:
+      required: true
+  - type: dropdown
+    id: engine
+    attributes:
+      label: Engine mode
+      options:
+        - TorrServer (RAM, default)
+        - rqbit (disk)
+    validations:
+      required: true
+  - type: input
+    id: client
+    attributes:
+      label: Client / Browser / OS
+      placeholder: "e.g. Chrome on Linux, iPhone Safari PWA, Android TV"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs
+      description: Please redact any API keys, addon URLs, or personal IPs before pasting.
+      render: shell
