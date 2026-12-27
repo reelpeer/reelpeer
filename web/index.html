@@ -1607,8 +1607,17 @@ const viewSettings=async()=>{const pane=getPane("sub"),wrap=el("div","setwrap");
     btn("+ Add Torznab feed","ghost",()=>{S.torznab.push({name:"",url:"",enabled:true});drawTz()}))};
   S.torznab=S.torznab||[];drawTz();
   (settings.providers||[]).filter(p=>p.origin==="plugin").forEach(p=>so.append(row(p.label+" (local plugin)",chk("s-src-"+p.id,S.sources[p.id]!==false,v=>S.sources[p.id]=v))));
-  const tm=sec("Catalogue (TMDB)","Optional: use your own free TMDB API key (v3 key or v4 token) instead of Cinemeta for movies, TV shows, country/language filters, and age ratings. Stored on the server only.");
+  const tm=sec("Catalogue (TMDB)","Optional: add a free TMDB key instead of Cinemeta to unlock Country & Language browse filters, international age ratings for Kids/Teen profiles, and richer episode metadata. Stored on the server only.");
   S.tmdb=S.tmdb||{enabled:false,country:"",language:""};
+  const tmHelp=el("details");tmHelp.style.cssText="font-size:13px;color:var(--mute);background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:8px 11px";
+  const tmSum=el("summary",null,"How to get a free TMDB key");tmSum.style.cssText="cursor:pointer;color:var(--ink);font-weight:500";
+  const tmOl=el("ol");tmOl.style.cssText="margin:8px 0 2px;padding-left:18px;display:grid;gap:4px";
+  const tmLink=el("a",null,"themoviedb.org/settings/api");tmLink.href="https://www.themoviedb.org/settings/api";tmLink.target="_blank";tmLink.rel="noopener";tmLink.style.color="var(--accent)";
+  const li1=el("li",null,"Sign in or create a free account at themoviedb.org.");
+  const li2=el("li");li2.append("Open ",tmLink," and request a free Developer key.");
+  const li3=el("li",null,"Copy the API Read Access Token (or the v3 API Key — both are read-only and auto-detected).");
+  const li4=el("li",null,"Paste it below, click Test, turn on Use TMDB, and click Save settings.");
+  tmOl.append(li1,li2,li3,li4);tmHelp.append(tmSum,tmOl);
   const tk=el("input");tk.type="password";tk.id="s-tmdb-k";tk.value="";tk.autocomplete="off";tk.placeholder=S.tmdb.apikey_set?"API key saved (leave empty to keep)":"TMDB API key or Read Access Token";
   tk.oninput=()=>{S.tmdb.apikey=tk.value.trim();S.tmdb.clear_key=false};
   const tres=el("p",null,"");
@@ -1619,6 +1628,7 @@ const viewSettings=async()=>{const pane=getPane("sub"),wrap=el("div","setwrap");
   const cOpts=[["","All countries"],...((cfg.catalog&&cfg.catalog.countries)||[]).map(x=>[x.code,x.name])];
   const lOpts=[["","All languages"],...((cfg.catalog&&cfg.catalog.languages)||[]).map(x=>[x.code,x.name])];
   tm.append(
+    tmHelp,
     row("Use TMDB for Movies & TV",chk("s-tmdb-e",!!S.tmdb.enabled,v=>S.tmdb.enabled=v)),
     row("TMDB API key",tk,true),
     row("Default country (Browse)",sel("s-tmdb-c",S.tmdb.country||"",cOpts,v=>S.tmdb.country=v)),

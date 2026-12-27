@@ -75,16 +75,17 @@ flowchart TB
 - **Home**: Continue watching (with automatic **Up next** for finished episodes), My watchlist,
   popular / featured / new movies, popular TV, trending and top-rated anime.
 - **Browse** Movies, TV shows and Anime by category and genre, with per-tab search, infinite scroll,
-  four thumbnail styles (grid, large, list, wide), and optional **TMDB** catalogue support (with age
-  rating badges).
+  four thumbnail styles (grid, large, list, wide), optional **TMDB** catalogue support (country &
+  language filters and international age-rating badges), and custom **Stremio catalog addons**.
 - **Title pages**: plot, rating, age certification, cast, trailer; seasons and episodes for TV and
   anime, with watched and progress marks.
-- **Sources**: any number of **Stremio-compatible stream addons** (`manifest.json` URLs returning
-  torrent `infoHash` streams) and/or **Torznab feeds** (Jackett / Prowlarr), all configured in
-  Settings with a Test button (configured addon URLs and API keys stay server-side only). Results
-  stream in progressively as each source answers and are cached for 5 minutes. Title pages ask by
-  IMDb/Kitsu id (and by name for Torznab/plugins); the Search tab uses Torznab/plugins for direct
-  release search. Results from all sources are merged by infohash.
+- **Sources**: any number of **Stremio-compatible addons** (`manifest.json` URLs providing torrent
+  `infoHash` streams, browseable catalogs, and/or metadata, with an optional **Admin profiles only**
+  toggle) and/or **Torznab feeds** (Jackett / Prowlarr), all configured in Settings with a Test
+  button (configured addon URLs and API keys stay server-side only). Results stream in progressively
+  as each source answers and are cached for 5 minutes. Title pages ask by IMDb/Kitsu/addon id (and
+  by name for Torznab/plugins); the Search tab uses Torznab/plugins for direct release search.
+  Results from all sources are merged by infohash.
 - **Auto-play**: a ▶ Play button picks the best release by your profile's preferences (quality, 4K,
   size limits, minimum seeds, HEVC, CAM, English, prefer MP4, preferred anime release groups), with
   Resume and Next Episode auto-advance.
@@ -132,11 +133,31 @@ docker compose up -d
 ```
 
 Open `http://<server-ip>:8772`, go to **Settings → Sources**, and either:
-- **Add Stremio addon**: paste any Stremio-compatible stream addon `manifest.json` URL (`https://…`
-  or `stremio://…`), press **Test**, then **Save settings**; or
+- **Add Stremio addon**: paste any Stremio-compatible addon `manifest.json` URL (`https://…`
+  or `stremio://…`) providing streams, catalogs, and/or metadata, press **Test**, then **Save
+  settings**; or
 - **Add Torznab feed**: paste a feed URL and API key from Jackett or Prowlarr (in Prowlarr: an
   indexer's *Copy Torznab URL*, the API key is under Settings → General), press **Test**, then
   **Save settings**.
+
+### Optional: Unlock the full catalogue with a free TMDB API key
+
+By default, Reelpeer uses Cinemeta (movies & TV) and Kitsu (anime) with zero setup. Adding your own
+free [TMDB](https://www.themoviedb.org/) key unlocks:
+- **Country & language browse filters** in Movies and TV shows (plus optional defaults in Settings)
+- **International age-rating certifications** for Kids and Teen profile filtering across major
+  regional rating boards
+- **Richer metadata** (full cast, directors, trailers, and per-season episode guides)
+
+How to get one (takes ~2 minutes, free & read-only):
+1. Create or sign in to a free account at [themoviedb.org](https://www.themoviedb.org/signup).
+2. Open [themoviedb.org/settings/api](https://www.themoviedb.org/settings/api) and click **Create**
+   (choose **Developer**, accept the terms, and fill in basic personal/non-commercial app info).
+3. Copy the **API Read Access Token** (recommended — Reelpeer also accepts the shorter v3 **API Key**;
+   both are read-only for public catalogue data).
+4. In Reelpeer, open **Settings → Catalogue (TMDB)**, paste the token, click **Test**, enable
+   **Use TMDB for Movies & TV**, optionally pick a default country/language, and click **Save
+   settings**. Your token stays strictly on your server in `/data/state.json`.
 
 Only tiny metadata/state lives in named volumes (`torrserver-config` and `data`); video data stays
 in TorrServer's RAM cache. Only the web port and the torrent port (`TORRENT_PORT`, TCP+UDP) are
