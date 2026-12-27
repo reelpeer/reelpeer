@@ -3,6 +3,16 @@
 All notable changes to Reelpeer. Versions follow [Semantic Versioning](https://semver.org/):
 MAJOR for breaking changes, MINOR for new features, PATCH for fixes.
 
+## [1.0.2] - 2026-12-27
+
+### UI & Performance
+- Eliminated skeleton and empty-dropdown flashes when switching tabs or revisiting titles:
+  normalized page-0 catalogue URLs (omitting `&skip=0`) so Home and Browse share the same cache,
+  added synchronous cache painting (`catPeek`) for Home rows, Browse lists/searches, and Title
+  pages, hid the genre dropdown until options load, and prefetched `/api/options` in the background.
+- Added stale-while-revalidate caching for **Continue watching** and **My watchlist** on Home so
+  returning to Home renders immediately with zero layout jump and only repaints when data changes.
+
 ## [1.0.1] - 2026-12-27
 
 ### Mobile & PWA Polish
@@ -71,5 +81,6 @@ Initial 1.0.0 release.
 - `HttpOnly` session cookies, `Content-Type: application/json` CSRF enforcement on `POST` routes,
   `X-Forwarded-Proto: https` reverse-proxy support, and **AGPL-3.0** license.
 
+[1.0.2]: ../../compare/v1.0.1...v1.0.2
 [1.0.1]: ../../compare/v1.0.0...v1.0.1
 [1.0.0]: ../../releases/tag/v1.0.0
