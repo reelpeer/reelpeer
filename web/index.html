@@ -340,9 +340,11 @@ const icoBtn=(svg,label,cls,fn)=>{const b=el("button",(cls?cls+" ":"")+"ibtn");b
 const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
 const safeImg=u=>/^https:\/\//.test(u||"")?u:"";
 let settings=null,progressMap={},browseIO=null,homeIO=null,cfg={name:"Reelpeer",key:"sb",note:""},nowList=[],playingId=null,sheetTimer=null,opts=null,route="";
+let upnextCache=null,wlCache=null;
 const catCache=new Map(),CAT_TTL=300000;
-const catGet=url=>{const hit=catCache.get(url);if(hit&&Date.now()-hit.t<CAT_TTL)return Promise.resolve(hit.d);
-  return api(url).then(d=>{catCache.set(url,{d,t:Date.now()});if(catCache.size>60)catCache.delete(catCache.keys().next().value);return d})};
+const catPeek=url=>{const hit=catCache.get(url);return hit&&Date.now()-hit.t<CAT_TTL?hit.d:null};
+const catGet=url=>{const hit=catPeek(url);if(hit)return Promise.resolve(hit);
+  return api(url).then(d=>{catCache.set(url,{d,t:Date.now()});if(catCache.size>80)catCache.delete(catCache.keys().next().value);return d})};
 
 // ---------- storage (per app, this device only) ----------
 const store={get:(k,d)=>{try{const v=localStorage.getItem(cfg.key+"-"+k);return v==null?d:JSON.parse(v)}catch{return d}},
@@ -406,7 +408,7 @@ document.addEventListener("keydown",e=>{const tag=(document.activeElement||{}).t
   const q=$("q");if(e.key==="/"&&q&&!typing){e.preventDefault();q.focus()}});
 
 // ---------- watching ----------
-const openVLC=d=>{if(has("progress")&&pkey(d.ctx)&&!progressMap[pkey(d.ctx)])api("/api/progress",{ctx:d.ctx,pos:0,dur:0}).then(p=>{progressMap[p.key]=p}).catch(()=>{});
+const openVLC=d=>{if(has("progress")&&pkey(d.ctx)&&!progressMap[pkey(d.ctx)])api("/api/progress",{ctx:d.ctx,pos:0,dur:0}).then(p=>{progressMap[p.key]=p;upnextCache=null}).catch(()=>{});
   if(isIOS){location.href=d.vlc;return}
   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([`#EXTM3U\n#EXTINF:-1,${d.file||"stream"}\n${d.url}\n`],{type:"audio/x-mpegurl"}));
   a.download=(d.file||"stream").replace(/\.[^.]+$/,"").replace(/[^\w.\- ]+/g,"_")+".m3u";document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)};
@@ -531,7 +533,7 @@ const playHere=(d,src,pOpts)=>{const baseSrc=src||inPage(d)||d.url,custom=!isIOS
   const curPos=()=>offset+(isFinite(v.currentTime)?v.currentTime:0);
   const curDur=()=>isTrans?Math.max(knownDur,offset+(isFinite(v.duration)?v.duration:0)):(isFinite(v.duration)?v.duration:knownDur);
   const report=(forceEnd)=>{if(!has("progress")||!key)return;const dur=curDur();if(!dur||!isFinite(dur))return;last=Date.now();
-    const pos=forceEnd?dur:curPos();api("/api/progress",{ctx,pos,dur}).then(p=>{progressMap[p.key]=p}).catch(()=>{})};
+    const pos=forceEnd?dur:curPos();api("/api/progress",{ctx,pos,dur}).then(p=>{progressMap[p.key]=p;upnextCache=null}).catch(()=>{})};
   if(has("progress")&&key){
     v.addEventListener("timeupdate",()=>{if(Date.now()-last>10000&&curPos()>5)report()});
     v.addEventListener("pause",()=>report());
@@ -905,49 +907,67 @@ const viewBrowse=async(type,cat,genre)=>{const isS=cat==="search",C=catsOf(type)
   fld.append(inp,x);sf.append(fld);
   const f=el("div","filters");
   Object.entries(C).forEach(([k,l])=>f.append(btn(l,"chip"+(!isS&&k===cat?" on":""),()=>go(`#browse/${type}/${k}`))));
-  const sel=el("select");sel.setAttribute("aria-label",cat==="year"?"Year":"Genre");if(!isS)f.append(sel);const vsSlot=el("span");vsSlot.style.cssText="margin-left:auto;display:inline-flex";f.append(vsSlot);
-  const h=el("h2"),cnt=el("span");h.append(el("b",null,""),cnt);let style=viewStyle();const grid=el("div","grid "+style);grid.append(...posterSkeletons(12));
+  const sel=el("select");sel.setAttribute("aria-label",cat==="year"?"Year":"Genre");sel.hidden=true;if(!isS)f.append(sel);const vsSlot=el("span");vsSlot.style.cssText="margin-left:auto;display:inline-flex";f.append(vsSlot);
+  const h=el("h2"),cnt=el("span");h.append(el("b",null,""),cnt);let style=viewStyle();const grid=el("div","grid "+style);
   const vs=el("div","views");vs.setAttribute("role","group");vs.setAttribute("aria-label","Thumbnail style");
   const shown=[];const restyle=v=>{style=v;store.set("view",v);grid.className="grid "+v;vs.querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.v===v));
     if(shown.length)grid.replaceChildren(...shown.map(it=>poster(it,v)))};
   VIEWS.forEach(([v,l,svg])=>{const b=btn("",v===style?"on":"",()=>restyle(v));b.dataset.v=v;b.title=l;b.setAttribute("aria-label",l);b.innerHTML=svg;vs.append(b)});vsSlot.append(vs);
-  const more=btn("Load more","ghost more");more.hidden=true;wrap.append(sf,f,h,grid,more);V().replaceChildren(wrap);
-  let seq=0;const runSearch=async q=>{const my=++seq;h.firstChild.textContent=`“${q}” in ${label}`;cnt.textContent="";more.hidden=true;
-    grid.replaceChildren(...posterSkeletons(6));
-    try{const got=await api(`/api/catalog?type=${type}&search=${encodeURIComponent(q)}`);if(my!==seq)return;
-      const nq=norm(q),score=t=>{const n=norm(t.name);return n===nq?0:n.startsWith(nq)?1:n.includes(nq)?2:3};
-      const items=got.map((t,i)=>[score(t),i,t]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]).map(a=>a[2]);
-      cnt.textContent=`${items.length} found`;shown.length=0;shown.push(...items);grid.replaceChildren(...(items.length?items.map(it=>poster(it,style)):[el("div","empty","No titles found. Try fewer words.")]))}
+  const more=btn("Load more","ghost more");more.hidden=true;wrap.append(sf,f,h,grid,more);
+  let seq=0;const paintSearch=(q,got)=>{
+    const nq=norm(q),score=t=>{const n=norm(t.name);return n===nq?0:n.startsWith(nq)?1:n.includes(nq)?2:3};
+    const items=got.map((t,i)=>[score(t),i,t]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]).map(a=>a[2]);
+    h.firstChild.textContent=`“${q}” in ${label}`;cnt.textContent=`${items.length} found`;more.hidden=true;
+    shown.length=0;shown.push(...items);grid.replaceChildren(...(items.length?items.map(it=>poster(it,style)):[el("div","empty","No titles found. Try fewer words.")]))};
+  const runSearch=async q=>{const my=++seq;const url=`/api/catalog?type=${type}&search=${encodeURIComponent(q)}`;
+    const cached=catPeek(url);if(cached){paintSearch(q,cached);return}
+    h.firstChild.textContent=`“${q}” in ${label}`;cnt.textContent="";more.hidden=true;grid.replaceChildren(...posterSkeletons(6));
+    try{const got=await catGet(url);if(my!==seq)return;paintSearch(q,got)}
     catch(e){if(my===seq)grid.replaceChildren(el("div","empty",e.message))}};
   const commit=q=>{const h2=`#browse/${type}/search/${encodeURIComponent(q)}`;try{history.replaceState(null,"",h2)}catch{}store.set("lastBrowse-"+type,h2);
     f.querySelectorAll(".chip.on").forEach(c=>c.classList.remove("on"));sel.remove();runSearch(q)};
   let deb;inp.oninput=()=>{fld.classList.toggle("has",!!inp.value);clearTimeout(deb);const q=inp.value.trim();if(q.length>=2)deb=setTimeout(()=>commit(q),450)};
   sf.onsubmit=e=>{e.preventDefault();clearTimeout(deb);const q=inp.value.trim();if(q){inp.blur();commit(q)}};
   if(isS){const q=genre||"";inp.value=q;fld.classList.toggle("has",!!q);store.set("lastBrowse-"+type,location.hash);
-    if(q)await runSearch(q);else go(`#browse/${type}`);return}
-  store.set("lastCat-"+type,location.hash);
-  try{opts=opts||await api("/api/options")}catch(e){toast(e.message,true)}
-  const list=((opts||{})[type]||{})[cat]||[];
-  if(cat==="year"&&!genre)genre=list[0]||String(new Date().getFullYear());
-  const o0=el("option",null,cat==="year"?"Year":"All genres");o0.value="";if(cat!=="year")sel.append(o0);
-  list.forEach(g=>{const o=el("option",null,g);o.value=g;o.selected=g===genre;sel.append(o)});if(!list.length)sel.remove();
-  sel.onchange=()=>go(`#browse/${type}/${cat}`+(sel.value?"/"+encodeURIComponent(sel.value):""));
-  h.firstChild.textContent=`${genre?genre+" ":""}${label}${cat==="year"?"":" · "+C[cat]}`;
-  let skip=0,items=[];const load=async()=>{more.disabled=true;more.textContent="Loading…";
-    try{const got=await catGet(`/api/catalog?type=${type}&cat=${cat}&genre=${encodeURIComponent(genre||"")}&skip=${skip}`);
-      if(!skip){grid.replaceChildren();shown.length=0}const seen=new Set(items.map(i=>i.id));const fresh=got.filter(i=>!seen.has(i.id));items.push(...fresh);shown.push(...fresh);grid.append(...fresh.map(it=>poster(it,style)));
-      skip+=got.length;more.hidden=got.length<20||!fresh.length;cnt.textContent=`${items.length} titles`;
-      if(!items.length)grid.replaceChildren(el("div","empty","Nothing here."))}
+    if(q){const cached=catPeek(`/api/catalog?type=${type}&search=${encodeURIComponent(q)}`);if(cached){paintSearch(q,cached);V().replaceChildren(wrap);return}
+      V().replaceChildren(wrap);await runSearch(q)}
+    else go(`#browse/${type}`);return}
+  store.set("lastCat-"+type,location.hash);store.set("lastBrowse-"+type,location.hash);
+  const fillOpts=()=>{const list=((opts||{})[type]||{})[cat]||[];
+    if(cat==="year"&&!genre)genre=list[0]||String(new Date().getFullYear());
+    sel.replaceChildren();const o0=el("option",null,cat==="year"?"Year":"All genres");o0.value="";if(cat!=="year")sel.append(o0);
+    list.forEach(g=>{const o=el("option",null,g);o.value=g;o.selected=g===genre;sel.append(o)});
+    if(list.length)sel.hidden=false;else sel.remove();
+    sel.onchange=()=>go(`#browse/${type}/${cat}`+(sel.value?"/"+encodeURIComponent(sel.value):""));
+    h.firstChild.textContent=`${genre?genre+" ":""}${label}${cat==="year"?"":" · "+C[cat]}`};
+  const catUrl=sk=>`/api/catalog?type=${type}&cat=${cat}&genre=${encodeURIComponent(genre||"")}`+(sk?`&skip=${sk}`:"");
+  let skip=0,items=[];
+  const appendGot=got=>{if(!skip){grid.replaceChildren();shown.length=0}
+    const seen=new Set(items.map(i=>i.id));const fresh=got.filter(i=>!seen.has(i.id));items.push(...fresh);shown.push(...fresh);
+    grid.append(...fresh.map(it=>poster(it,style)));skip+=got.length;more.hidden=got.length<20||!fresh.length;
+    cnt.textContent=`${items.length} titles`;if(!items.length)grid.replaceChildren(el("div","empty","Nothing here."))};
+  const load=async()=>{more.disabled=true;more.textContent="Loading…";
+    try{appendGot(await catGet(catUrl(skip)))}
     catch(e){if(!skip)grid.replaceChildren(el("div","empty",e.message));toast(e.message,true)}
     more.disabled=false;more.textContent="Load more";
     requestAnimationFrame(()=>{if(browseIO&&!more.hidden&&more.isConnected&&more.getBoundingClientRect().top<innerHeight+1200)load()})};
-  more.onclick=load;store.set("lastBrowse-"+type,location.hash);await load();
+  more.onclick=load;
+  if(opts)fillOpts();
+  const cached0=(opts||cat!=="year")?catPeek(catUrl(0)):null;
+  if(cached0){h.firstChild.textContent=`${genre?genre+" ":""}${label}${cat==="year"?"":" · "+C[cat]}`;appendGot(cached0);V().replaceChildren(wrap)}
+  else{grid.append(...posterSkeletons(12));V().replaceChildren(wrap)}
+  if(!opts){try{opts=await api("/api/options")}catch(e){toast(e.message,true)}if(!wrap.isConnected)return;fillOpts()}
+  if(!cached0)await load();
   // infinite scroll: load the next page when the button comes within ~2 screens of view (button stays as a fallback)
-  if("IntersectionObserver" in window){browseIO=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting)&&!more.hidden&&!more.disabled&&more.isConnected)load()},{rootMargin:"0px 0px 1200px 0px"});browseIO.observe(more)}};
+  if("IntersectionObserver" in window&&wrap.isConnected){browseIO=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting)&&!more.hidden&&!more.disabled&&more.isConnected)load()},{rootMargin:"0px 0px 1200px 0px"});browseIO.observe(more)}};
 
 const viewTitle=async(type,id,season,epNo)=>{const back=btn("← Back","back",()=>{if(history.length>1)history.back();else go("#browse/"+type)});
-  const box=el("div");V().replaceChildren(back,box);box.append(...Array.from({length:3},()=>el("div","sk")));
-  let m;try{m=await api(`/api/meta?type=${type}&id=${id}`)}catch(e){box.replaceChildren(el("div","empty",e.message));return}
+  const box=el("div"),metaUrl=`/api/meta?type=${type}&id=${id}`;
+  let m=catPeek(metaUrl);
+  if(!m){V().replaceChildren(back,box);box.append(...Array.from({length:3},()=>el("div","sk")));
+    try{m=await catGet(metaUrl)}catch(e){box.replaceChildren(el("div","empty",e.message));return}
+    if(!box.isConnected)return}
+  else V().replaceChildren(back,box);
   document.title=m.name+" · "+cfg.name;
   const hero=el("div","hero"),bg=el("div","bg");if(safeImg(m.background))bg.style.backgroundImage=`url("${safeImg(m.background)}")`;
   const inn=el("div","in"),ps=el("div","ps");if(safeImg(m.poster)){const i=el("img");i.decoding="async";i.alt="";i.src=safeImg(m.poster);ps.append(i)}
@@ -960,8 +980,11 @@ const viewTitle=async(type,id,season,epNo)=>{const back=btn("← Back","back",()
   if(ppl.length)box.append(el("p","people",ppl.join(" · ")));
   const acts=el("div","acts");if(/^[\w-]{11}$/.test(m.trailer||"")){const a=el("a","btnlink ghost","▶ Trailer");a.href="https://www.youtube.com/watch?v="+m.trailer;a.target="_blank";a.rel="noopener";acts.append(a)}
   if(has("watchlist")){let on=false;const wb=btn("+ Watchlist","ghost");const set=v=>{on=v;wb.textContent=v?"✓ In watchlist":"+ Watchlist"};
-    api("/api/watchlist").then(l=>set(l.some(x=>x.key===`${type}:${m.id}`))).catch(()=>{});
-    wb.onclick=async()=>{try{await api("/api/watchlist",{item:{type,id:m.id,name:m.name,poster:m.poster,year:m.year},on:!on});set(!on);toast(on?"Added to your watchlist":"Removed from your watchlist")}catch(e){toast(e.message,true)}};acts.append(wb)}
+    if(wlCache)set(wlCache.some(x=>x.key===`${type}:${m.id}`));
+    api("/api/watchlist").then(l=>{wlCache=l;set(l.some(x=>x.key===`${type}:${m.id}`))}).catch(()=>{});
+    wb.onclick=async()=>{try{const next=!on;await api("/api/watchlist",{item:{type,id:m.id,name:m.name,poster:m.poster,year:m.year},on:next});set(next);
+      if(wlCache){const k=`${type}:${m.id}`;wlCache=next?[{key:k,type,id:m.id,name:m.name,poster:m.poster,year:m.year},...wlCache.filter(x=>x.key!==k)]:wlCache.filter(x=>x.key!==k)}
+      toast(on?"Added to your watchlist":"Removed from your watchlist")}catch(e){toast(e.message,true)}};acts.append(wb)}
   const extHref=type==="anime"?"https://kitsu.app/anime/"+String(m.id).split(":")[1]:m.imdb_id?"https://www.imdb.com/title/"+m.imdb_id+"/":(m.tmdb_id?`https://www.themoviedb.org/${type==="series"?"tv":"movie"}/${m.tmdb_id}`:"https://www.imdb.com/title/"+m.id+"/");
   const extLbl=type==="anime"?"Kitsu":(m.imdb_id||/^tt/.test(m.id)?"IMDb":"TMDB");
   const imdb=el("a","btnlink ghost",extLbl);imdb.href=extHref;imdb.target="_blank";imdb.rel="noopener";acts.append(imdb);box.append(acts);
@@ -1046,37 +1069,48 @@ const viewHome=()=>{const wrap=el("div");
   const lazy=[];
   HOME_ROWS.forEach(([title,type,cat,genre],idx)=>{const head=el("div","rowhead"),all=el("a",null,"See all ›");
     all.href=`#browse/${type}/${cat}`+(genre?"/"+encodeURIComponent(genre):"");head.append(el("b",null,title),all);
-    const row=el("div","row");row.append(...posterSkeletons(5));wrap.append(head,row);
-    const url=`/api/catalog?type=${type}&cat=${cat}&genre=${encodeURIComponent(genre)}`;
+    const row=el("div","row");const url=`/api/catalog?type=${type}&cat=${cat}&genre=${encodeURIComponent(genre)}`;
+    const cached=catPeek(url);
+    if(cached){if(!cached.length)return;row.append(...cached.slice(0,20).map(it=>poster(it,"grid")));wrap.append(head,row);return}
+    row.append(...posterSkeletons(5));wrap.append(head,row);
     let started=false;
     const loadRow=()=>{if(started)return;started=true;
       catGet(url).then(items=>{if(!row.isConnected)return;
         if(!items.length){head.remove();row.remove();return}row.replaceChildren(...items.slice(0,20).map(it=>poster(it,"grid")))})
         .catch(()=>{if(row.isConnected)row.replaceChildren(el("div","empty","Couldn't load this row."))})};
-    if(idx<2||catCache.has(url)||!("IntersectionObserver" in window))loadRow();
+    if(idx<2||!("IntersectionObserver" in window))loadRow();
     else lazy.push([row,loadRow])});
   V().replaceChildren(wrap);
   if(lazy.length){const loaders=new Map(lazy);
     homeIO=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting){const fn=loaders.get(e.target);if(fn){homeIO.unobserve(e.target);loaders.delete(e.target);fn()}}})},{rootMargin:"350px 0px"});
     lazy.forEach(([row])=>homeIO.observe(row))}};
 
+const paintMine=(box,items,wl)=>{const nodes=[];
+  if(items&&items.length){const head=el("div","rowhead");head.append(el("b",null,"Continue watching"));const row=el("div","row wide");
+    row.append(...items.map(p=>{const c=p.ctx,a=el("a","cw");
+      a.href=c.type==="series"&&c.season!=null?`#title/series/${c.id}/${c.season}`+(c.episode!=null?"/"+c.episode:""):c.type==="anime"&&c.ep!=null?`#title/anime/${c.id}/${c.ep}`:`#title/${c.type}/${c.id}`;
+      const im=el("div","img"),src=safeImg(c.background||c.poster);if(src){const i=el("img");i.loading="lazy";i.decoding="async";i.alt="";i.src=src;im.append(i)}
+      if(p.up_next){im.append(el("span","tag","Up next"))}
+      else{const bar=el("div","bar"),fill=el("i");fill.style.width=Math.max(3,Math.min(100,p.pct||0))+"%";bar.append(fill);im.append(bar)}
+      const sub=p.up_next?[c.label,"Up next"].filter(Boolean).join(" · "):[c.label,p.dur?`${mmss(p.dur-p.pos)} left`:"Opened in VLC"].filter(Boolean).join(" · ");
+      a.append(im,el("div","nm",c.name),el("div","yr",sub));return a}));
+    nodes.push(head,row)}
+  if(wl&&wl.length){const head=el("div","rowhead");head.append(el("b",null,"My watchlist"),el("span",null,`${wl.length}`));const row=el("div","row");
+    row.append(...wl.slice(0,30).map(w=>poster({type:w.type,id:w.id,name:w.name,poster:w.poster,year:w.year},"grid")));nodes.push(head,row)}
+  box.replaceChildren(...nodes)};
 const homeMine=async box=>{
-  if(has("progress")){let items=[];
-    if(has("upnext")){try{items=await api("/api/upnext")}catch{}}
-    else{await loadProgress();const month=Date.now()/1000-60*86400;
-      items=Object.values(progressMap).filter(p=>!p.watched&&p.updated>month&&p.ctx&&p.ctx.id).sort((a,b)=>b.updated-a.updated).slice(0,15)}
-    if(items.length){const head=el("div","rowhead");head.append(el("b",null,"Continue watching"));const row=el("div","row wide");
-      row.append(...items.map(p=>{const c=p.ctx,a=el("a","cw");
-        a.href=c.type==="series"&&c.season!=null?`#title/series/${c.id}/${c.season}`+(c.episode!=null?"/"+c.episode:""):c.type==="anime"&&c.ep!=null?`#title/anime/${c.id}/${c.ep}`:`#title/${c.type}/${c.id}`;
-        const im=el("div","img"),src=safeImg(c.background||c.poster);if(src){const i=el("img");i.loading="lazy";i.decoding="async";i.alt="";i.src=src;im.append(i)}
-        if(p.up_next){im.append(el("span","tag","Up next"))}
-        else{const bar=el("div","bar"),fill=el("i");fill.style.width=Math.max(3,Math.min(100,p.pct||0))+"%";bar.append(fill);im.append(bar)}
-        const sub=p.up_next?[c.label,"Up next"].filter(Boolean).join(" · "):[c.label,p.dur?`${mmss(p.dur-p.pos)} left`:"Opened in VLC"].filter(Boolean).join(" · ");
-        a.append(im,el("div","nm",c.name),el("div","yr",sub));return a}));
-      box.append(head,row)}}
-  if(has("watchlist")){let wl=[];try{wl=await api("/api/watchlist")}catch{}
-    if(wl.length){const head=el("div","rowhead");head.append(el("b",null,"My watchlist"),el("span",null,`${wl.length}`));const row=el("div","row");
-      row.append(...wl.slice(0,30).map(w=>poster({type:w.type,id:w.id,name:w.name,poster:w.poster,year:w.year},"grid")));box.append(head,row)}}};
+  const sig=(a,b)=>JSON.stringify([a||[],b||[]]);
+  let drawnSig="";
+  if(upnextCache!==null||wlCache!==null){paintMine(box,upnextCache,wlCache);drawnSig=sig(upnextCache,wlCache)}
+  const [items,wl]=await Promise.all([
+    has("progress")?(has("upnext")?api("/api/upnext").catch(()=>upnextCache||[])
+      :loadProgress().then(()=>{const month=Date.now()/1000-60*86400;
+        return Object.values(progressMap).filter(p=>!p.watched&&p.updated>month&&p.ctx&&p.ctx.id).sort((a,b)=>b.updated-a.updated).slice(0,15)})):Promise.resolve([]),
+    has("watchlist")?api("/api/watchlist").catch(()=>wlCache||[]):Promise.resolve([]),
+  ]);
+  upnextCache=items;wlCache=wl;
+  if(!box.isConnected)return;
+  if(sig(items,wl)!==drawnSig)paintMine(box,items,wl)};
 
 // ---------- profiles ----------
 const avatarColor=n=>{let h=0;for(const c of n||"?")h=(h*31+c.charCodeAt(0))%360;return `hsl(${h} 55% 42%)`};
@@ -1250,7 +1284,7 @@ $("brand").onclick=e=>{e.preventDefault();searchState={q:"",titles:[],streams:nu
   render();
   if(!has("users")||me){
     if(has("users"))api("/api/recent").then(r=>{recentCache=r||[];drawHomeRecent($("homeRecent"));if($("recent")&&$("recent").redraw)$("recent").redraw()}).catch(()=>{});
-    loadSettings();loadProgress();loadNow();
+    loadSettings();loadProgress();loadNow();api("/api/options").then(o=>{opts=o}).catch(()=>{});
   }
   const foot=[cfg.version?`${cfg.name} v${cfg.version}.`:"",engLabel()?`Engine: ${engLabel()}.`:"",cfg.note];
   api("/api/disk").then(d=>{if(d&&d.mode==="memory")foot.push(`RAM cache: ${d.cache_mb} MB (no disk used).`);else if(d&&d.free)foot.push(`Free space: ${d.free}.`)}).catch(()=>{})
