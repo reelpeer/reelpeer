@@ -341,17 +341,32 @@ def start_demo_server(tmp_dir):
     return httpd, f"http://127.0.0.1:{port}", tok
 
 
-def wait_for_images(cdp, timeout=12):
+def wait_for_images(cdp, timeout=15):
     deadline = time.time() + timeout
     while time.time() < deadline:
         ready = cdp.eval("""
             (() => {
               const imgs = [...document.querySelectorAll('img')];
-              return imgs.length > 0 && imgs.every(i => i.complete);
+              if (!imgs.length || !imgs.every(i => i.complete)) return false;
+              window.__bgReady = window.__bgReady || {};
+              const bgs = [...document.querySelectorAll('.sbg, .bg')]
+                .map(e => getComputedStyle(e).backgroundImage)
+                .map(s => { const m = /url\\("?([^")]+)"?\\)/.exec(s || ''); return m ? m[1] : ''; })
+                .filter(Boolean);
+              for (const u of bgs) {
+                if (!(u in window.__bgReady)) {
+                  window.__bgReady[u] = false;
+                  const im = new Image();
+                  im.onload = im.onerror = () => { window.__bgReady[u] = true; };
+                  im.src = u;
+                }
+                if (!window.__bgReady[u]) return false;
+              }
+              return true;
             })()
         """)
         if ready:
-            time.sleep(0.35)
+            time.sleep(0.4)
             return
         time.sleep(0.25)
 
