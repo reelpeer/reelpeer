@@ -17,8 +17,10 @@
 :root{--bg:#0b0f14;--bg2:#0f151c;--card:#141b23;--card2:#1a232d;--line:#243140;--ink:#eef3f8;--mute:#8fa0b2;--accent:#2f9bff;--good:#3ccf7a;--mid:#f2b705;--bad:#ff6b6b}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
-html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Inter",system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Inter",system-ui,sans-serif;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 a,button,select{touch-action:manipulation}
+nav.tabs a,button,.sbtn,.po,.cw,.ep,.chip,.fake,.nowpill{transition:transform .07s ease,opacity .07s ease}
+nav.tabs a:active,.sbtn:active,.po:active,.cw:active,.ep:active,.chip:active,.fake:active,.nowpill:active,button:not(:disabled):active{opacity:.76;transform:scale(.97)}
 body{padding:0 max(14px,env(safe-area-inset-right)) max(28px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
 .wrap{max-width:980px;margin:0 auto}
 header{display:flex;align-items:center;gap:10px;padding:max(14px,env(safe-area-inset-top)) 0 8px}
@@ -91,8 +93,7 @@ select{font-family:inherit;font-weight:600;font-size:13px;min-height:34px;border
 @keyframes sh{50%{opacity:.45}}
 /* posters */
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:12px 10px}
-.row{display:grid;grid-auto-flow:column;grid-auto-columns:112px;gap:10px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
-.row .po{scroll-snap-align:start}
+.row{display:grid;grid-auto-flow:column;grid-auto-columns:112px;gap:10px;overflow-x:auto;padding-bottom:6px;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
 .po{display:block;color:var(--ink);text-decoration:none;contain:layout style}
 .po .img{aspect-ratio:2/3;border-radius:10px;background:var(--card2);overflow:hidden;position:relative;border:1px solid var(--line)}
 .po img{width:100%;height:100%;object-fit:cover;display:block}
@@ -338,13 +339,53 @@ const ICO={
 };
 const icoBtn=(svg,label,cls,fn)=>{const b=el("button",(cls?cls+" ":"")+"ibtn");b.type="button";b.innerHTML=svg;b.title=label;b.setAttribute("aria-label",label);if(fn)b.onclick=fn;return b};
 const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+// Eliminate iOS standalone Home Screen WebClip ~300ms tap delay on links & buttons.
+if(isIOS){
+  let tap=null;
+  const tapTarget=t=>t&&t.closest?t.closest('a[href^="#"],button:not(:disabled)'):null;
+  document.addEventListener("touchstart",e=>{
+    if(e.touches.length!==1){tap=null;return}
+    const el=tapTarget(e.target);
+    tap=el?{el,x:e.touches[0].clientX,y:e.touches[0].clientY,t:Date.now()}:null;
+  },{passive:true});
+  document.addEventListener("touchmove",e=>{
+    if(!tap||!e.touches.length)return;
+    if(Math.abs(e.touches[0].clientX-tap.x)>10||Math.abs(e.touches[0].clientY-tap.y)>10)tap=null;
+  },{passive:true});
+  document.addEventListener("touchcancel",()=>{tap=null},{passive:true});
+  document.addEventListener("touchend",e=>{
+    if(!tap)return;
+    const cur=tap;tap=null;
+    const ct=e.changedTouches&&e.changedTouches[0];
+    if(!ct||Date.now()-cur.t>450)return;
+    if(Math.abs(ct.clientX-cur.x)>10||Math.abs(ct.clientY-cur.y)>10)return;
+    if(tapTarget(e.target)!==cur.el)return;
+    e.preventDefault();
+    if(cur.el.tagName==="A"&&cur.el.id!=="brand"){go(cur.el.getAttribute("href"))}
+    else cur.el.click();
+  },{passive:false});
+}
+document.addEventListener("click",e=>{
+  if(e.defaultPrevented||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
+  const a=e.target&&e.target.closest?e.target.closest('a[href^="#"]'):null;
+  if(!a||a.id==="brand")return;
+  e.preventDefault();go(a.getAttribute("href"));
+});
 const safeImg=u=>/^https:\/\//.test(u||"")?u:"";
-let settings=null,progressMap={},browseIO=null,homeIO=null,cfg={name:"Reelpeer",key:"sb",note:""},nowList=[],playingId=null,sheetTimer=null,opts=null,route="";
+let settings=null,progressMap={},cfg={name:"Reelpeer",key:"sb",note:""},nowList=[],playingId=null,sheetTimer=null,opts=null,route="";
 let upnextCache=null,wlCache=null;
-const catCache=new Map(),CAT_TTL=300000;
+const catCache=new Map(),CAT_TTL=300000,panes={},previewMap=new Map();
+let activePane=null;
 const catPeek=url=>{const hit=catCache.get(url);return hit&&Date.now()-hit.t<CAT_TTL?hit.d:null};
 const catGet=url=>{const hit=catPeek(url);if(hit)return Promise.resolve(hit);
   return api(url).then(d=>{catCache.set(url,{d,t:Date.now()});if(catCache.size>80)catCache.delete(catCache.keys().next().value);return d})};
+const getPane=key=>{if(!panes[key]){const d=el("div");d.hidden=true;V().append(d);panes[key]={el:d,route:null,scrollY:0,io:null,style:null,restyle:null,mine:null}}return panes[key]};
+const showPane=(key,scrollY)=>{
+  if(activePane&&panes[activePane]){panes[activePane].scrollY=window.scrollY;panes[activePane].el.hidden=true}
+  activePane=key;panes[key].el.hidden=false;
+  window.scrollTo(0,scrollY!=null?scrollY:(panes[key].scrollY||0))};
+const clearPanes=()=>{Object.values(panes).forEach(p=>{if(p.io)p.io.disconnect();p.el.remove()});
+  for(const k of Object.keys(panes))delete panes[k];activePane=null};
 
 // ---------- storage (per app, this device only) ----------
 const store={get:(k,d)=>{try{const v=localStorage.getItem(cfg.key+"-"+k);return v==null?d:JSON.parse(v)}catch{return d}},
@@ -366,7 +407,7 @@ const health=s=>s>=50?"var(--good)":s>=8?"var(--mid)":"var(--bad)";
 const setStatus=(ok,text)=>{$("sdot").className="dot "+(ok?"on":"off");$("stext").textContent=text};
 const pad=n=>String(n).padStart(2,"0");
 const cleanName=n=>(n||"").replace(/[:'’!?,.&]/g," ").replace(/\s+/g," ").trim();
-const go=h=>{if(location.hash!==h)location.hash=h;else render()};
+const go=h=>{if(location.hash!==h){try{history.pushState(null,"",h)}catch{location.hash=h;return}render(true)}else render(true)};
 const has=f=>(cfg.features||[]).includes(f);
 const pkey=c=>!c||!c.type||!c.id?null:c.type==="series"&&Number.isInteger(c.season)&&Number.isInteger(c.episode)?`series:${c.id}:${c.season}:${c.episode}`:c.type==="anime"&&Number.isInteger(c.ep)?`anime:${c.id}:${c.ep}`:`${c.type}:${c.id}`;
 const mmss=t=>{t=Math.max(0,Math.floor(t||0));const h=Math.floor(t/3600),m=Math.floor(t%3600/60),x=t%60;return (h?h+":"+pad(m):m)+":"+pad(x)};
@@ -405,7 +446,7 @@ document.addEventListener("keydown",e=>{const tag=(document.activeElement||{}).t
       else if(k==="f"){e.preventDefault();activePlayer.toggleFs()}
     }
   }
-  const q=$("q");if(e.key==="/"&&q&&!typing){e.preventDefault();q.focus()}});
+  const q=activePane==="search"?$("q"):null;if(e.key==="/"&&q&&!typing){e.preventDefault();q.focus()}});
 
 // ---------- watching ----------
 const openVLC=d=>{if(has("progress")&&pkey(d.ctx)&&!progressMap[pkey(d.ctx)])api("/api/progress",{ctx:d.ctx,pos:0,dur:0}).then(p=>{progressMap[p.key]=p;upnextCache=null}).catch(()=>{});
@@ -850,8 +891,9 @@ const VIEWS=[["grid","Grid",'<svg viewBox="0 0 16 16" fill="currentColor"><rect 
   ["list","List",'<svg viewBox="0 0 16 16" fill="currentColor"><rect x="1" y="1.5" width="3.5" height="5" rx=".8"/><rect x="6" y="2.5" width="9" height="1.4" rx=".7"/><rect x="6" y="5" width="6" height="1.2" rx=".6"/><rect x="1" y="9.5" width="3.5" height="5" rx=".8"/><rect x="6" y="10.5" width="9" height="1.4" rx=".7"/><rect x="6" y="13" width="6" height="1.2" rx=".6"/></svg>'],
   ["wide","Wide",'<svg viewBox="0 0 16 16" fill="currentColor"><rect x="1" y="2" width="14" height="5.2" rx="1"/><rect x="1" y="8.8" width="14" height="5.2" rx="1"/></svg>']];
 const viewStyle=()=>{const v=store.get("view","grid");return VIEWS.some(x=>x[0]===v)?v:"grid"};
-const poster=(it,style)=>{style=style||"grid";const a=el("a","po");a.href=`#title/${it.type}/${it.id}`;const im=el("div","img");
-  const src=safeImg(style==="wide"&&it.background?it.background:it.poster);if(src){const i=el("img");i.loading="lazy";i.decoding="async";i.alt="";i.src=src;i.onerror=()=>{i.remove();im.append(el("div","fb",it.name))};im.append(i)}else im.append(el("div","fb",it.name));
+const poster=(it,style,eager)=>{style=style||"grid";if(it&&it.type&&it.id)previewMap.set(`${it.type}:${it.id}`,it);
+  const a=el("a","po");a.href=`#title/${it.type}/${it.id}`;const im=el("div","img");
+  const src=safeImg(style==="wide"&&it.background?it.background:it.poster);if(src){const i=el("img");if(!eager){i.loading="lazy";i.decoding="async"}i.alt="";i.src=src;i.onerror=()=>{i.remove();im.append(el("div","fb",it.name))};im.append(i)}else im.append(el("div","fb",it.name));
   if(it.rating)im.append(el("span","rt","★ "+it.rating));
   if(style==="list"){const tx=el("div"),info=el("div","info");if(it.rating)info.append(el("span","st","★ "+it.rating+"  "));
     info.append([it.year,(it.genres||[]).join(", ")].filter(Boolean).join(" · "));if(it.blurb)info.append(el("div","bl",it.blurb));
@@ -880,15 +922,17 @@ const runSearch=async()=>{const q=$("q").value.trim();if(!q){$("q").focus();retu
     if(!all.length){if(kids){row.replaceChildren(el("div","empty",`No kid-friendly titles found for “${q}”.`))}else{th.remove();row.remove()}return}
     row.replaceChildren(...all.map(it=>poster(it,"grid")))});
   if(!kids)searchState.streams=await loadStreams(sbox,q,null,cnt)};
-const viewSearch=()=>{const bar=el("div","bar"),f=el("form");f.setAttribute("role","search");const fld=el("div","field");fld.id="fieldq";
+const viewSearch=()=>{const pane=getPane("search"),qParam=new URLSearchParams(location.search).get("q");
+  if(pane.route==="search"&&(!qParam||qParam===searchState.q)){showPane("search",explicitNav&&activePane==="search"?0:pane.scrollY);if($("recent")&&$("recent").redraw)$("recent").redraw();return}
+  const bar=el("div","bar"),f=el("form");f.setAttribute("role","search");const fld=el("div","field");fld.id="fieldq";
   const inp=el("input");Object.assign(inp,{type:"search",id:"q",placeholder:(me&&me.maturity==="kids")?"Search kid-friendly movies, shows, anime":"Search movies, shows or releases",autocomplete:"off",enterKeyHint:"search"});inp.setAttribute("autocapitalize","off");inp.setAttribute("aria-label","Search");
   // × clears the box AND the results (titles row + streams), back to the empty start state
   const x=btn("×","x",()=>{inp.value="";fld.classList.remove("has");searchState={q:"",titles:[],streams:null};searchSeq++;
     out.replaceChildren(helloBox());try{history.replaceState(null,"",location.pathname+"#search")}catch{}inp.focus()});x.setAttribute("aria-label","Clear search");
   inp.oninput=()=>fld.classList.toggle("has",!!inp.value);fld.append(inp,x);const goBtn=el("button",null,"Search");f.append(fld,goBtn);f.onsubmit=e=>{e.preventDefault();runSearch()};
   const rb=recentBox();rb.id="recent";bar.append(f,rb);const out=el("div");out.id="sout";
-  V().replaceChildren(bar,out);
-  const q0=new URLSearchParams(location.search).get("q")||searchState.q;
+  pane.el.replaceChildren(bar,out);pane.route="search";showPane("search",0);
+  const q0=qParam||searchState.q;
   if(q0){inp.value=q0;fld.classList.add("has");runSearch()}
   else{out.append(helloBox());
     if(!isIOS&&matchMedia("(pointer:fine)").matches)inp.focus()}};
@@ -898,6 +942,11 @@ const ACATS={trending:"Trending",airing:"Airing now",popular:"Popular",rating:"T
 const catsOf=t=>t==="anime"?ACATS:CATS;
 const typeLabel=t=>t==="series"?"TV shows":t==="anime"?"Anime":"Movies";
 const viewBrowse=async(type,cat,genre)=>{const isS=cat==="search",C=catsOf(type);if(!isS)cat=C[cat]?cat:Object.keys(C)[0];const label=typeLabel(type);
+  const pane=getPane(type),routeKey=isS?`browse/${type}/search/${genre||""}`:`browse/${type}/${cat}/${genre||""}`;
+  if(pane.route===routeKey&&pane.el.children.length){
+    if(pane.restyle&&pane.style!==viewStyle())pane.restyle(viewStyle());
+    showPane(type,explicitNav&&activePane===type?0:pane.scrollY);return}
+  if(pane.io){pane.io.disconnect();pane.io=null}
   const wrap=el("div");
   // per-type title search (Cinemeta); typing searches after a short pause, route #browse/<type>/search/<q>
   const sf=el("form","bsearch"),fld=el("div","field"),inp=el("input");sf.setAttribute("role","search");
@@ -910,27 +959,28 @@ const viewBrowse=async(type,cat,genre)=>{const isS=cat==="search",C=catsOf(type)
   const sel=el("select");sel.setAttribute("aria-label",cat==="year"?"Year":"Genre");sel.hidden=true;if(!isS)f.append(sel);const vsSlot=el("span");vsSlot.style.cssText="margin-left:auto;display:inline-flex";f.append(vsSlot);
   const h=el("h2"),cnt=el("span");h.append(el("b",null,""),cnt);let style=viewStyle();const grid=el("div","grid "+style);
   const vs=el("div","views");vs.setAttribute("role","group");vs.setAttribute("aria-label","Thumbnail style");
-  const shown=[];const restyle=v=>{style=v;store.set("view",v);grid.className="grid "+v;vs.querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.v===v));
-    if(shown.length)grid.replaceChildren(...shown.map(it=>poster(it,v)))};
+  const shown=[];const restyle=v=>{style=v;pane.style=v;store.set("view",v);grid.className="grid "+v;vs.querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.v===v));
+    if(shown.length)grid.replaceChildren(...shown.map((it,idx)=>poster(it,v,idx<12)))};
   VIEWS.forEach(([v,l,svg])=>{const b=btn("",v===style?"on":"",()=>restyle(v));b.dataset.v=v;b.title=l;b.setAttribute("aria-label",l);b.innerHTML=svg;vs.append(b)});vsSlot.append(vs);
   const more=btn("Load more","ghost more");more.hidden=true;wrap.append(sf,f,h,grid,more);
+  pane.route=routeKey;pane.style=style;pane.restyle=restyle;
   let seq=0;const paintSearch=(q,got)=>{
     const nq=norm(q),score=t=>{const n=norm(t.name);return n===nq?0:n.startsWith(nq)?1:n.includes(nq)?2:3};
     const items=got.map((t,i)=>[score(t),i,t]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]).map(a=>a[2]);
     h.firstChild.textContent=`“${q}” in ${label}`;cnt.textContent=`${items.length} found`;more.hidden=true;
-    shown.length=0;shown.push(...items);grid.replaceChildren(...(items.length?items.map(it=>poster(it,style)):[el("div","empty","No titles found. Try fewer words.")]))};
+    shown.length=0;shown.push(...items);grid.replaceChildren(...(items.length?items.map((it,idx)=>poster(it,style,idx<12)):[el("div","empty","No titles found. Try fewer words.")]))};
   const runSearch=async q=>{const my=++seq;const url=`/api/catalog?type=${type}&search=${encodeURIComponent(q)}`;
     const cached=catPeek(url);if(cached){paintSearch(q,cached);return}
     h.firstChild.textContent=`“${q}” in ${label}`;cnt.textContent="";more.hidden=true;grid.replaceChildren(...posterSkeletons(6));
     try{const got=await catGet(url);if(my!==seq)return;paintSearch(q,got)}
     catch(e){if(my===seq)grid.replaceChildren(el("div","empty",e.message))}};
   const commit=q=>{const h2=`#browse/${type}/search/${encodeURIComponent(q)}`;try{history.replaceState(null,"",h2)}catch{}store.set("lastBrowse-"+type,h2);
-    f.querySelectorAll(".chip.on").forEach(c=>c.classList.remove("on"));sel.remove();runSearch(q)};
+    pane.route=`browse/${type}/search/${q}`;f.querySelectorAll(".chip.on").forEach(c=>c.classList.remove("on"));sel.remove();runSearch(q)};
   let deb;inp.oninput=()=>{fld.classList.toggle("has",!!inp.value);clearTimeout(deb);const q=inp.value.trim();if(q.length>=2)deb=setTimeout(()=>commit(q),450)};
   sf.onsubmit=e=>{e.preventDefault();clearTimeout(deb);const q=inp.value.trim();if(q){inp.blur();commit(q)}};
   if(isS){const q=genre||"";inp.value=q;fld.classList.toggle("has",!!q);store.set("lastBrowse-"+type,location.hash);
-    if(q){const cached=catPeek(`/api/catalog?type=${type}&search=${encodeURIComponent(q)}`);if(cached){paintSearch(q,cached);V().replaceChildren(wrap);return}
-      V().replaceChildren(wrap);await runSearch(q)}
+    if(q){const cached=catPeek(`/api/catalog?type=${type}&search=${encodeURIComponent(q)}`);if(cached){paintSearch(q,cached);pane.el.replaceChildren(wrap);showPane(type,0);return}
+      pane.el.replaceChildren(wrap);showPane(type,0);await runSearch(q)}
     else go(`#browse/${type}`);return}
   store.set("lastCat-"+type,location.hash);store.set("lastBrowse-"+type,location.hash);
   const fillOpts=()=>{const list=((opts||{})[type]||{})[cat]||[];
@@ -942,39 +992,44 @@ const viewBrowse=async(type,cat,genre)=>{const isS=cat==="search",C=catsOf(type)
     h.firstChild.textContent=`${genre?genre+" ":""}${label}${cat==="year"?"":" · "+C[cat]}`};
   const catUrl=sk=>`/api/catalog?type=${type}&cat=${cat}&genre=${encodeURIComponent(genre||"")}`+(sk?`&skip=${sk}`:"");
   let skip=0,items=[];
-  const appendGot=got=>{if(!skip){grid.replaceChildren();shown.length=0}
+  const appendGot=got=>{const base=items.length;if(!skip){grid.replaceChildren();shown.length=0}
     const seen=new Set(items.map(i=>i.id));const fresh=got.filter(i=>!seen.has(i.id));items.push(...fresh);shown.push(...fresh);
-    grid.append(...fresh.map(it=>poster(it,style)));skip+=got.length;more.hidden=got.length<20||!fresh.length;
+    grid.append(...fresh.map((it,idx)=>poster(it,style,base+idx<12)));skip+=got.length;more.hidden=got.length<20||!fresh.length;
     cnt.textContent=`${items.length} titles`;if(!items.length)grid.replaceChildren(el("div","empty","Nothing here."))};
   const load=async()=>{more.disabled=true;more.textContent="Loading…";
     try{appendGot(await catGet(catUrl(skip)))}
     catch(e){if(!skip)grid.replaceChildren(el("div","empty",e.message));toast(e.message,true)}
     more.disabled=false;more.textContent="Load more";
-    requestAnimationFrame(()=>{if(browseIO&&!more.hidden&&more.isConnected&&more.getBoundingClientRect().top<innerHeight+1200)load()})};
+    requestAnimationFrame(()=>{if(pane.io&&!pane.el.hidden&&!more.hidden&&more.isConnected&&more.getBoundingClientRect().top<innerHeight+1200)load()})};
   more.onclick=load;
   if(opts)fillOpts();
   const cached0=(opts||cat!=="year")?catPeek(catUrl(0)):null;
-  if(cached0){h.firstChild.textContent=`${genre?genre+" ":""}${label}${cat==="year"?"":" · "+C[cat]}`;appendGot(cached0);V().replaceChildren(wrap)}
-  else{grid.append(...posterSkeletons(12));V().replaceChildren(wrap)}
+  if(cached0){h.firstChild.textContent=`${genre?genre+" ":""}${label}${cat==="year"?"":" · "+C[cat]}`;appendGot(cached0);pane.el.replaceChildren(wrap);showPane(type,0)}
+  else{grid.append(...posterSkeletons(12));pane.el.replaceChildren(wrap);showPane(type,0)}
   if(!opts){try{opts=await api("/api/options")}catch(e){toast(e.message,true)}if(!wrap.isConnected)return;fillOpts()}
   if(!cached0)await load();
   // infinite scroll: load the next page when the button comes within ~2 screens of view (button stays as a fallback)
-  if("IntersectionObserver" in window&&wrap.isConnected){browseIO=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting)&&!more.hidden&&!more.disabled&&more.isConnected)load()},{rootMargin:"0px 0px 1200px 0px"});browseIO.observe(more)}};
+  if("IntersectionObserver" in window&&wrap.isConnected){pane.io=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting)&&!pane.el.hidden&&!more.hidden&&!more.disabled&&more.isConnected)load()},{rootMargin:"0px 0px 1200px 0px"});pane.io.observe(more)}};
 
-const viewTitle=async(type,id,season,epNo)=>{const back=btn("← Back","back",()=>{if(history.length>1)history.back();else go("#browse/"+type)});
-  const box=el("div"),metaUrl=`/api/meta?type=${type}&id=${id}`;
-  let m=catPeek(metaUrl);
-  if(!m){V().replaceChildren(back,box);box.append(...Array.from({length:3},()=>el("div","sk")));
-    try{m=await catGet(metaUrl)}catch(e){box.replaceChildren(el("div","empty",e.message));return}
-    if(!box.isConnected)return}
-  else V().replaceChildren(back,box);
-  document.title=m.name+" · "+cfg.name;
-  const hero=el("div","hero"),bg=el("div","bg");if(safeImg(m.background))bg.style.backgroundImage=`url("${safeImg(m.background)}")`;
-  const inn=el("div","in"),ps=el("div","ps");if(safeImg(m.poster)){const i=el("img");i.decoding="async";i.alt="";i.src=safeImg(m.poster);ps.append(i)}
+const makeHero=m=>{const hero=el("div","hero"),bg=el("div","bg");if(safeImg(m.background))bg.style.backgroundImage=`url("${safeImg(m.background)}")`;
+  const inn=el("div","in"),ps=el("div","ps");if(safeImg(m.poster)){const i=el("img");i.alt="";i.src=safeImg(m.poster);ps.append(i)}
   const info=el("div");info.append(el("h3",null,m.name));const facts=el("div","facts");
   if(m.rating)facts.append(el("span","star","★ "+m.rating));if(m.cert)facts.append(el("span","cert",m.cert));
   [m.year,m.runtime,(m.genres||[]).join(", ")].filter(Boolean).forEach(x=>facts.append(el("span",null,x)));
-  info.append(facts);inn.append(ps,info);hero.append(bg,inn);box.replaceChildren(hero);
+  info.append(facts);inn.append(ps,info);hero.append(bg,inn);return hero};
+const viewTitle=async(type,id,season,epNo)=>{const pane=getPane("sub");
+  const back=btn("← Back","back",()=>{if(history.length>1)history.back();else go("#browse/"+type)});
+  const box=el("div"),metaUrl=`/api/meta?type=${type}&id=${id}`;
+  let m=catPeek(metaUrl);
+  if(!m){const prev=previewMap.get(`${type}:${id}`);
+    if(prev){document.title=prev.name+" · "+cfg.name;box.append(makeHero(prev),el("div","sk"))}
+    else box.append(...Array.from({length:3},()=>el("div","sk")));
+    pane.el.replaceChildren(back,box);showPane("sub",0);
+    try{m=await catGet(metaUrl)}catch(e){box.replaceChildren(el("div","empty",e.message));return}
+    if(!box.isConnected)return}
+  else{pane.el.replaceChildren(back,box);showPane("sub",0)}
+  document.title=m.name+" · "+cfg.name;
+  box.replaceChildren(makeHero(m));
   if(m.description)box.append(el("p","plot",m.description));
   const ppl=[m.director&&m.director.length?"Director: "+m.director.join(", "):"",m.cast&&m.cast.length?"Cast: "+m.cast.join(", "):""].filter(Boolean);
   if(ppl.length)box.append(el("p","people",ppl.join(" · ")));
@@ -1061,42 +1116,50 @@ const HOME_ROWS=[["Popular movies","movie","top",""],["Popular TV shows","series
 const drawHomeRecent=box=>{if(!box)return;const rec=getRecent();if(!rec.length){box.replaceChildren();box.hidden=true;return}
   box.hidden=false;box.replaceChildren(...rec.slice(0,6).map(q=>{const w=el("span","rc");
     w.append(btn(q,null,()=>{try{history.pushState(null,"","?q="+encodeURIComponent(q)+"#search")}catch{}render()}));return w}))};
-const viewHome=()=>{const wrap=el("div");
+const viewHome=()=>{const pane=getPane("home");
+  if(pane.route==="home"&&pane.el.children.length){
+    showPane("home",explicitNav&&activePane==="home"?0:pane.scrollY);
+    drawHomeRecent($("homeRecent"));
+    if(pane.mine&&(has("progress")||has("watchlist")))homeMine(pane.mine);
+    return}
+  if(pane.io){pane.io.disconnect();pane.io=null}
+  const wrap=el("div");
   const fake=el("a","fake");fake.href="#search";fake.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>';
   fake.append(el("span",null,"Search movies, shows, anime…"));wrap.append(fake);
   const rbox=el("div","recent");rbox.id="homeRecent";drawHomeRecent(rbox);wrap.append(rbox);
-  const mine=el("div");wrap.append(mine);if(has("progress")||has("watchlist"))homeMine(mine);
+  const mine=el("div");wrap.append(mine);pane.mine=mine;if(has("progress")||has("watchlist"))homeMine(mine);
   const lazy=[];
   HOME_ROWS.forEach(([title,type,cat,genre],idx)=>{const head=el("div","rowhead"),all=el("a",null,"See all ›");
     all.href=`#browse/${type}/${cat}`+(genre?"/"+encodeURIComponent(genre):"");head.append(el("b",null,title),all);
     const row=el("div","row");const url=`/api/catalog?type=${type}&cat=${cat}&genre=${encodeURIComponent(genre)}`;
     const cached=catPeek(url);
-    if(cached){if(!cached.length)return;row.append(...cached.slice(0,20).map(it=>poster(it,"grid")));wrap.append(head,row);return}
+    if(cached){if(!cached.length)return;row.append(...cached.slice(0,20).map((it,j)=>poster(it,"grid",j<5)));wrap.append(head,row);return}
     row.append(...posterSkeletons(5));wrap.append(head,row);
     let started=false;
     const loadRow=()=>{if(started)return;started=true;
       catGet(url).then(items=>{if(!row.isConnected)return;
-        if(!items.length){head.remove();row.remove();return}row.replaceChildren(...items.slice(0,20).map(it=>poster(it,"grid")))})
+        if(!items.length){head.remove();row.remove();return}row.replaceChildren(...items.slice(0,20).map((it,j)=>poster(it,"grid",j<5)))})
         .catch(()=>{if(row.isConnected)row.replaceChildren(el("div","empty","Couldn't load this row."))})};
     if(idx<2||!("IntersectionObserver" in window))loadRow();
     else lazy.push([row,loadRow])});
-  V().replaceChildren(wrap);
+  pane.el.replaceChildren(wrap);pane.route="home";showPane("home",0);
   if(lazy.length){const loaders=new Map(lazy);
-    homeIO=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting){const fn=loaders.get(e.target);if(fn){homeIO.unobserve(e.target);loaders.delete(e.target);fn()}}})},{rootMargin:"350px 0px"});
-    lazy.forEach(([row])=>homeIO.observe(row))}};
+    pane.io=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting){const fn=loaders.get(e.target);if(fn){pane.io.unobserve(e.target);loaders.delete(e.target);fn()}}})},{rootMargin:"350px 0px"});
+    lazy.forEach(([row])=>pane.io.observe(row))}};
 
 const paintMine=(box,items,wl)=>{const nodes=[];
   if(items&&items.length){const head=el("div","rowhead");head.append(el("b",null,"Continue watching"));const row=el("div","row wide");
-    row.append(...items.map(p=>{const c=p.ctx,a=el("a","cw");
+    row.append(...items.map((p,j)=>{const c=p.ctx,a=el("a","cw");
+      if(c&&c.type&&c.id)previewMap.set(`${c.type}:${c.id}`,{type:c.type,id:c.id,name:c.name,poster:c.poster,background:c.background});
       a.href=c.type==="series"&&c.season!=null?`#title/series/${c.id}/${c.season}`+(c.episode!=null?"/"+c.episode:""):c.type==="anime"&&c.ep!=null?`#title/anime/${c.id}/${c.ep}`:`#title/${c.type}/${c.id}`;
-      const im=el("div","img"),src=safeImg(c.background||c.poster);if(src){const i=el("img");i.loading="lazy";i.decoding="async";i.alt="";i.src=src;im.append(i)}
+      const im=el("div","img"),src=safeImg(c.background||c.poster);if(src){const i=el("img");if(j>=4){i.loading="lazy";i.decoding="async"}i.alt="";i.src=src;im.append(i)}
       if(p.up_next){im.append(el("span","tag","Up next"))}
       else{const bar=el("div","bar"),fill=el("i");fill.style.width=Math.max(3,Math.min(100,p.pct||0))+"%";bar.append(fill);im.append(bar)}
       const sub=p.up_next?[c.label,"Up next"].filter(Boolean).join(" · "):[c.label,p.dur?`${mmss(p.dur-p.pos)} left`:"Opened in VLC"].filter(Boolean).join(" · ");
       a.append(im,el("div","nm",c.name),el("div","yr",sub));return a}));
     nodes.push(head,row)}
   if(wl&&wl.length){const head=el("div","rowhead");head.append(el("b",null,"My watchlist"),el("span",null,`${wl.length}`));const row=el("div","row");
-    row.append(...wl.slice(0,30).map(w=>poster({type:w.type,id:w.id,name:w.name,poster:w.poster,year:w.year},"grid")));nodes.push(head,row)}
+    row.append(...wl.slice(0,30).map((w,j)=>poster({type:w.type,id:w.id,name:w.name,poster:w.poster,year:w.year},"grid",j<5)));nodes.push(head,row)}
   box.replaceChildren(...nodes)};
 const homeMine=async box=>{
   const sig=(a,b)=>JSON.stringify([a||[],b||[]]);
@@ -1139,7 +1202,7 @@ const openPinPad=(title,desc,submitLabel,onSubmit,extraBtns)=>{
   activePinPad={push,back,clear,submit}};
 const openPinPrompt=u=>openPinPad(`Enter PIN for ${u.name}`,"Tap the keypad or type your PIN.","Unlock",async pin=>{
   await api("/api/session",{id:u.id,pin});location.hash="#home";location.reload()});
-const viewProfiles=async()=>{const wrap=el("div");V().replaceChildren(wrap);wrap.append(el("div","sk"));
+const viewProfiles=async()=>{const pane=getPane("sub"),wrap=el("div");pane.el.replaceChildren(wrap);showPane("sub",0);wrap.append(el("div","sk"));
   let list;try{list=await api("/api/profiles")}catch(e){wrap.replaceChildren(el("div","empty",e.message));return}
   const enter=async u=>{if(me&&me.id===u.id){go("#home");return}if(u.has_pin)return openPinPrompt(u);
     try{await api("/api/session",{id:u.id});location.hash="#home";location.reload()}
@@ -1177,7 +1240,7 @@ const usersSection=async()=>{const x=el("div","set");x.append(el("h3",null,"Prof
     const role=roleSel(u.role,"s-ur-"+u.id);role.setAttribute("aria-label","Access");
     role.onchange=async()=>{try{await api("/api/users/update",{id:u.id,role:role.value});u.role=role.value;toast("Access updated")}catch(e){toast(e.message,true);role.value=u.role}};
     const mat=matSel(u.maturity,"s-um-"+u.id);mat.setAttribute("aria-label","Age limit");
-    mat.onchange=async()=>{try{const v=await api("/api/users/update",{id:u.id,maturity:mat.value});u.maturity=v.maturity;opts=null;catCache.clear();toast("Age limit updated")}catch(e){toast(e.message,true);mat.value=u.maturity||"all"}};
+    mat.onchange=async()=>{try{const v=await api("/api/users/update",{id:u.id,maturity:mat.value});u.maturity=v.maturity;opts=null;catCache.clear();clearPanes();toast("Age limit updated")}catch(e){toast(e.message,true);mat.value=u.maturity||"all"}};
     const pinB=btn(u.has_pin?"PIN ✓":"PIN","ghost",()=>openPinEdit(u,draw));pinB.title=u.has_pin?"Change or remove PIN":"Set a PIN";
     let armed=false,t;const del=btn("Remove","ghost",async()=>{
       if(!armed){armed=true;del.textContent="Delete?";del.className="danger";t=setTimeout(()=>{armed=false;del.textContent="Remove";del.className="ghost"},3000);return}
@@ -1190,7 +1253,7 @@ const usersSection=async()=>{const x=el("div","set");x.append(el("h3",null,"Prof
   add.append(nn,nr,nm2,ab);draw();x.append(list,add);return x};
 
 // ---------- settings ----------
-const viewSettings=async()=>{const wrap=el("div");V().replaceChildren(wrap);wrap.append(el("div","sk"));
+const viewSettings=async()=>{const pane=getPane("sub"),wrap=el("div");pane.el.replaceChildren(wrap);showPane("sub",0);wrap.append(el("div","sk"));
   try{settings=await api("/api/settings")}catch(e){wrap.replaceChildren(el("div","empty",e.message));return}
   const isAdmin=!has("users")||(me&&me.role==="admin");
   const S=JSON.parse(JSON.stringify(settings)),P=S.prefs;
@@ -1243,26 +1306,30 @@ const viewSettings=async()=>{const wrap=el("div");V().replaceChildren(wrap);wrap
   cl.append(row(isMem()?"Auto-clear idle streams":"Auto-delete unused downloads",chk("s-ce",S.cleanup.enabled,v=>S.cleanup.enabled=v)),
     row(isMem()?"Clear after not streamed for":"Delete after not streamed for",sel("s-ci",S.cleanup.idle_hours,[[1,"1 hour"],[3,"3 hours"],[6,"6 hours"],[12,"12 hours"],[24,"1 day"],[72,"3 days"],[168,"1 week"]],v=>S.cleanup.idle_hours=parseFloat(v))));
   if(!isMem())cl.append(row("Keep downloads under (GB, 0 = no cap)",num("s-cg",S.cleanup.max_gb,"1",v=>S.cleanup.max_gb=v)));
-  const save=btn("Save settings","big",async()=>{save.disabled=true;try{settings=await api("/api/settings",S);opts=null;catCache.clear();toast("Settings saved")}catch(e){toast(e.message,true)}save.disabled=false});
+  const save=btn("Save settings","big",async()=>{save.disabled=true;try{settings=await api("/api/settings",S);opts=null;catCache.clear();clearPanes();toast("Settings saved")}catch(e){toast(e.message,true)}save.disabled=false});
   save.style.width="100%";
   wrap.replaceChildren(...(has("users")?[await usersSection()]:[]),a,so,...(has("tmdb")?[tm]:[]),cl,save,ver)};
 
 // ---------- router ----------
-const render=()=>{const h=decodeURIComponent(location.hash.slice(1));const p=h.split("/");
+let explicitNav=false,lastRouteKey=null;
+const render=(fromClick)=>{explicitNav=!!fromClick;const curKey=location.pathname+location.search+location.hash;
+  if(!fromClick&&curKey===lastRouteKey)return;lastRouteKey=curKey;
+  const h=decodeURIComponent(location.hash.slice(1));const p=h.split("/");
   const tab=p[0]==="browse"||p[0]==="title"?(p[1]==="series"?"Series":p[1]==="anime"?"Anime":"Movie"):p[0]==="search"?"Search":p[0]==="settings"?"Settings":"Home";
   ["Home","Search","Settings","Movie","Series","Anime"].forEach(t=>$("tab"+t).classList.toggle("on",t===tab));
   $("tabMovie").href=store.get("lastBrowse-movie","#browse/movie");$("tabSeries").href=store.get("lastBrowse-series","#browse/series");$("tabAnime").href=store.get("lastBrowse-anime","#browse/anime");
-  document.title=cfg.name;closeES();closeSheet();if(browseIO){browseIO.disconnect();browseIO=null}if(homeIO){homeIO.disconnect();homeIO=null}
+  document.title=cfg.name;closeES();closeSheet();
   if(has("users")&&(p[0]==="profiles"||!me))viewProfiles();   // no profile chosen yet: that comes first
   else if(p[0]==="browse"&&["movie","series","anime"].includes(p[1]))viewBrowse(p[1],p[2]||"top",p.slice(3).join("/"));
   else if(p[0]==="title"&&((p[1]==="movie"||p[1]==="series")&&/^(?:tt\d+|tmdb:\d+)$/.test(p[2]||"")||p[1]==="anime"&&/^kitsu:\d+$/.test(p[2]||"")))viewTitle(p[1],p[2],p[3],p[4]);
   else if(p[0]==="settings"&&has("settings"))viewSettings();
   else if(p[0]==="search"||(!p[0]&&new URLSearchParams(location.search).get("q")))viewSearch();
-  else viewHome();
-  if(p[0]!=="search")window.scrollTo(0,0)};
-window.addEventListener("hashchange",render);
+  else viewHome()};
+window.addEventListener("hashchange",()=>render(false));
+window.addEventListener("popstate",()=>render(false));
 $("brand").onclick=e=>{e.preventDefault();searchState={q:"",titles:[],streams:null};
-  try{history.pushState(null,"",location.pathname+"#home")}catch{}render();window.scrollTo(0,0)};
+  if(panes.home)panes.home.scrollY=0;
+  try{history.pushState(null,"",location.pathname+"#home")}catch{}render(true);window.scrollTo(0,0)};
 
 // ---------- boot ----------
 (async()=>{
