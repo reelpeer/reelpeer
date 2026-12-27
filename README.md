@@ -253,6 +253,8 @@ their own licences:
 
 - [TorrServer](https://github.com/YouROK/TorrServer) — GPL-3.0 (separate container, HTTP API)
 - [rqbit](https://github.com/ikatson/rqbit) — Apache-2.0 (optional separate container, HTTP API)
-- [FFmpeg](https://ffmpeg.org/) — LGPL-2.1+ / GPL-2.0+ (optional Alpine `ffmpeg` package when built
-  with `WITH_FFMPEG=1`; source packages provided by Alpine Linux)
+- [FFmpeg](https://ffmpeg.org/) — GPL-3.0-or-later (optional Alpine Linux `ffmpeg` package built
+  with `--enable-gpl --enable-version3` when built with `WITH_FFMPEG=1` / `:latest` image; exact
+  package versions are recorded in the GHCR image SBOM and corresponding sources are available from
+  [Alpine Linux aports](https://gitlab.alpinelinux.org/alpine/aports))
 - Cinemeta, Kitsu, and whatever Torznab/plugin sources you configure.
