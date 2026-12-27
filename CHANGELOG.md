@@ -3,6 +3,26 @@
 All notable changes to Reelpeer. Versions follow [Semantic Versioning](https://semver.org/):
 MAJOR for breaking changes, MINOR for new features, PATCH for fixes.
 
+## [1.4.0] - 2026-12-28
+
+### Added
+- **Country & language browse filters (TMDB):** filter Movies and TV shows by origin country and
+  original language directly in Browse (when TMDB is enabled), with optional **Default country** and
+  **Default language** controls in **Settings → Catalogue (TMDB)** and relaxed vote-count thresholds
+  so regional **Featured** lists stay well-populated.
+- **Stremio catalog & metadata addons:** Stremio-compatible addons providing `catalog` and/or `meta`
+  resources (in addition to `stream`) now appear as Browse filter chips in Movies, TV shows, and
+  Anime with genre dropdowns and pagination. Custom addon title IDs resolve metadata and streams
+  seamlessly, and **Test** now reports detected capabilities (`streams`, catalog count, `meta`).
+- **Admin-only addon visibility:** each Stremio addon in **Settings → Sources** now has an **Admin
+  profiles only** toggle that hides its catalogs, metadata, and streams from non-admin profiles.
+
+### Improved
+- **International age-rating support & Kids filtering:** TMDB maturity filtering now matches
+  `certification_country` to the active browse country across major international rating boards,
+  normalizes regional rating codes into Kids / Teen / Adult tiers, and filters `Romance` out of
+  Kids profiles while keeping age-appropriate `Romance` available for Teen profiles.
+
 ## [1.3.1] - 2026-12-28
 
 ### Fixed
