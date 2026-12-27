@@ -18,10 +18,10 @@ MAJOR for breaking changes, MINOR for new features, PATCH for fixes.
   profiles only** toggle that hides its catalogs, metadata, and streams from non-admin profiles.
 
 ### Improved
-- **International age-rating support & Kids filtering:** TMDB maturity filtering now matches
+- **Age-restriction & regional rating support:** TMDB maturity filtering now matches
   `certification_country` to the active browse country across major international rating boards,
-  normalizes regional rating codes into Kids / Teen / Adult tiers, and filters `Romance` out of
-  Kids profiles while keeping age-appropriate `Romance` available for Teen profiles.
+  normalizes regional age ratings into Kids / Teen / Adult tiers, and tightens age-restriction
+  filtering for Kids profiles.
 
 ## [1.3.1] - 2026-12-28
 
