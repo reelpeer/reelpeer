@@ -3,6 +3,26 @@
 All notable changes to Reelpeer. Versions follow [Semantic Versioning](https://semver.org/):
 MAJOR for breaking changes, MINOR for new features, PATCH for fixes.
 
+## [1.1.0] - 2026-12-27
+
+### Desktop Widescreen & Visual Overhaul
+- **Widescreen desktop layout:** expanded `.wrap` to `max-width: 1560px` (`>= 900px`), unified the
+  desktop top bar with inline navigation tabs and a frosted glass sticky header
+  (`backdrop-filter: blur(18px)` on desktop, lightweight opaque on mobile), and added an inline
+  `Search… /` pill in the header (pressing `/` from any view jumps straight into Search).
+- **Cinematic Featured Spotlight Billboard atop Home:** full-bleed HD rotating showcase of the top
+  5 popular titles with directional cinema vignette, gold rating badge, glass genre pills, synopsis,
+  **▶ Watch now** + live **+ Watchlist** quick-toggle, 5-dot carousel + hover `‹`/`›` controls,
+  and 9-second auto-advance (zero extra API calls).
+- **Larger desktop cards & hover polish:** scaled posters (`148px`–`164px`) and Continue Watching
+  cards (`264px`–`296px`) on desktop with hover zoom + glowing `▶` play overlays, centered frosted
+  `▶` badges + glowing progress bars on Continue Watching, locked 2-line poster titles, and
+  mouse-hover `‹`/`›` horizontal row scroll buttons.
+- **Upgraded Title Hero & widescreen grids:** directional Hero backdrop vignette, floating shadowed
+  poster, glass genre pills, 2-column episode lists (`>= 1100px`) with hairline watch-progress bars,
+  2-column List view (`>= 1024px`), wider player modal (`1180px`), and readable `920px` Settings.
+- Refreshed README screenshots (`docs/screenshots/`) to match the new widescreen and Spotlight UI.
+
 ## [1.0.3] - 2026-12-27
 
 ### Mobile & UI Responsiveness
@@ -96,6 +116,7 @@ Initial 1.0.0 release.
 - `HttpOnly` session cookies, `Content-Type: application/json` CSRF enforcement on `POST` routes,
   `X-Forwarded-Proto: https` reverse-proxy support, and **AGPL-3.0** license.
 
+[1.1.0]: ../../compare/v1.0.3...v1.1.0
 [1.0.3]: ../../compare/v1.0.2...v1.0.3
 [1.0.2]: ../../compare/v1.0.1...v1.0.2
 [1.0.1]: ../../compare/v1.0.0...v1.0.1
