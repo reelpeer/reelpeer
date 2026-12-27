@@ -1,7 +1,9 @@
 # Reelpeer
 
+**Website & Docs:** [reelpeer.github.io](https://reelpeer.github.io/) &middot; **Android & Android TV Client:** [reelpeer/reelpeer-android](https://github.com/reelpeer/reelpeer-android)
+
 A self-hosted, mobile-first web app to browse movies, TV and anime, find torrents through **your own
-indexers**, and stream them in the browser or VLC from a RAM ring buffer without saving video files
+indexers**, and stream them in the browser, the native [Android & Android TV app](https://github.com/reelpeer/reelpeer-android), or VLC from a RAM ring buffer without saving video files
 to disk (with an optional disk-backed engine). It works well as an iPhone home-screen app.
 
 **Reelpeer doesn't include any torrent sites.** You connect it to sources you choose: any
