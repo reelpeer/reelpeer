@@ -3,6 +3,26 @@
 All notable changes to Reelpeer. Versions follow [Semantic Versioning](https://semver.org/):
 MAJOR for breaking changes, MINOR for new features, PATCH for fixes.
 
+## [1.0.1] - 2026-12-27
+
+### Mobile & PWA Polish
+- Fixed the `Reelpeer` header link getting a focus highlight ring on iOS Safari when navigating to
+  `#home` (renamed colliding `id="home"` to `id="brand"`).
+- Reduced iPhone Safari / Home Screen shortcut cold-start and scroll lag: parallelized boot API
+  requests, added a 5-minute in-memory catalogue cache, lazy-loaded below-the-fold Home rows via
+  `IntersectionObserver`, added `decoding="async"` on posters, switched skeletons to GPU-composited
+  opacity pulses, and applied `touch-action: manipulation` across links and controls.
+
+### Docker & CI
+- Published multi-arch (`linux/amd64`, `linux/arm64`, `linux/arm/v7`) prebuilt images to
+  `ghcr.io/reelpeer/reelpeer` (`:latest` with FFmpeg and `:lite` without FFmpeg) via GitHub Actions.
+- Updated `docker-compose.yml` and `deploy/docker-compose.rqbit.yml` to pull prebuilt GHCR images
+  directly with clean `container_name` defaults (`reelpeer`, `reelpeer-torrserver`,
+  `reelpeer-rqbit`, overridable via `CONTAINER_PREFIX`); moved source builds to
+  `deploy/docker-compose.build.yml`.
+- Added GitHub Actions CI (`Tests & Smoke Build`) and consolidated agent instructions into
+  `AGENTS.md` with `CLAUDE.md` and `GEMINI.md` shims.
+
 ## [1.0.0] - 2026-12-27
 
 Initial 1.0.0 release.
@@ -51,4 +71,5 @@ Initial 1.0.0 release.
 - `HttpOnly` session cookies, `Content-Type: application/json` CSRF enforcement on `POST` routes,
   `X-Forwarded-Proto: https` reverse-proxy support, and **AGPL-3.0** license.
 
+[1.0.1]: ../../compare/v1.0.0...v1.0.1
 [1.0.0]: ../../releases/tag/v1.0.0
