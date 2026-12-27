@@ -91,11 +91,25 @@ def normalize_language(val):
         raise ValueError("Language must be a 2-letter ISO code (e.g. tl, en, ko)")
     return s
 
-KIDS_CERTS = {"G", "TV-Y", "TV-Y7", "TV-Y7-FV", "TV-G", "PG", "TV-PG", "U", "ALL"}
-TEEN_CERTS = KIDS_CERTS | {"PG-13", "TV-14", "12", "12A", "13+", "14", "14A"}
-KIDS_BLOCK_GENRES = {"horror", "crime", "thriller", "war", "war & politics", "ecchi", "hentai",
+KIDS_CERTS = {"G", "TV-Y", "TV-Y7", "TV-Y7-FV", "TV-G", "PG", "TV-PG", "U", "ALL", "0", "6", "7"}
+TEEN_CERTS = KIDS_CERTS | {"PG-13", "PG13", "PG12", "TV-14", "R-13", "12", "12A", "12+", "13", "13+", "14", "14A", "UA", "U/A 13+", "M"}
+KIDS_BLOCK_GENRES = {"horror", "crime", "thriller", "war", "war & politics", "romance", "ecchi", "hentai",
                      "seinen", "gore", "psychological", "erotica", "adult"}
 TEEN_BLOCK_GENRES = {"ecchi", "hentai", "erotica", "adult"}
+
+# TMDB /discover/movie certification caps by country: (cert_country, kids_lte, teen_lte).
+TMDB_MOVIE_CERTS = {
+    "AU": ("AU", "PG", "M"),
+    "CA": ("CA", "PG", "14A"),
+    "DE": ("DE", "6", "12"),
+    "FR": ("FR", "U", "12"),
+    "GB": ("GB", "PG", "12A"),
+    "IN": ("IN", "U", "UA"),
+    "JP": ("JP", "G", "PG12"),
+    "KR": ("KR", "ALL", "12"),
+    "PH": ("PH", "PG", "R-13"),
+    "US": ("US", "PG", "PG-13"),
+}
 
 
 def maturity_of(cert):
@@ -231,9 +245,15 @@ def _tmdb_item(m, kind, gmap):
     }
 
 
-def _tmdb_cert_movie(doc):
+def _tmdb_cert_movie(doc, country=""):
     rel = (doc.get("release_dates") or {}).get("results") or []
-    for want in ("US", None):
+    order = []
+    if country:
+        order.append(country.upper())
+    if "US" not in order:
+        order.append("US")
+    order.append(None)
+    for want in order:
         for entry in rel:
             if want and entry.get("iso_3166_1") != want:
                 continue
@@ -244,9 +264,15 @@ def _tmdb_cert_movie(doc):
     return ""
 
 
-def _tmdb_cert_tv(doc):
+def _tmdb_cert_tv(doc, country=""):
     res = (doc.get("content_ratings") or {}).get("results") or []
-    for want in ("US", None):
+    order = []
+    if country:
+        order.append(country.upper())
+    if "US" not in order:
+        order.append("US")
+    order.append(None)
+    for want in order:
         for entry in res:
             if want and entry.get("iso_3166_1") != want:
                 continue
@@ -288,15 +314,17 @@ def _tmdb_catalog(kind, key, cat="top", genre="", skip=0, search="", max_maturit
                 params["with_genres"] = str(gid)
         if max_maturity == "kids":
             if mt == "movie":
-                params["certification_country"] = "US"
-                params["certification.lte"] = "PG"
+                cc, klte, _ = TMDB_MOVIE_CERTS.get(country, TMDB_MOVIE_CERTS["US"])
+                params["certification_country"] = cc
+                params["certification.lte"] = klte
             else:
                 if not params.get("with_genres"):
                     params["with_genres"] = "10762|10751|16"
                 params["without_genres"] = "80,10768"
         elif max_maturity == "teen" and mt == "movie":
-            params["certification_country"] = "US"
-            params["certification.lte"] = "PG-13"
+            cc, _, tlte = TMDB_MOVIE_CERTS.get(country, TMDB_MOVIE_CERTS["US"])
+            params["certification_country"] = cc
+            params["certification.lte"] = tlte
         d = _tmdb_get(f"/discover/{mt}", key, params)
     items = [_tmdb_item(m, kind, gmap) for m in (d or {}).get("results") or [] if m.get("id")]
     if max_maturity in ("kids", "teen"):
@@ -304,7 +332,7 @@ def _tmdb_catalog(kind, key, cat="top", genre="", skip=0, search="", max_maturit
     return items
 
 
-def _tmdb_meta(kind, mid, key):
+def _tmdb_meta(kind, mid, key, country=""):
     mt = "tv" if kind == "series" else "movie"
     if IMDB_RE.match(mid):
         found = _tmdb_get(f"/find/{mid}", key, {"external_source": "imdb_id"}) or {}
@@ -330,7 +358,7 @@ def _tmdb_meta(kind, mid, key):
     directors = [_t(c.get("name") or "") for c in (cred.get("crew") or []) if c.get("job") == "Director" and c.get("name")][:2]
     if not directors and mt == "tv":
         directors = [_t(c.get("name") or "") for c in (m.get("created_by") or [])[:2] if c.get("name")]
-    cert = _tmdb_cert_tv(m) if mt == "tv" else _tmdb_cert_movie(m)
+    cert = _tmdb_cert_tv(m, country) if mt == "tv" else _tmdb_cert_movie(m, country)
     rt = m.get("runtime") or ((m.get("episode_run_time") or [0])[0] if mt == "tv" else 0)
     base = _tmdb_item(m, kind, {})
     base["id"] = imdb_id if IMDB_RE.match(imdb_id or "") else f"tmdb:{tid}"
@@ -506,7 +534,7 @@ def meta(kind, mid, tmdb=None):
         key = (tmdb or {}).get("apikey") or ""
         if not key:
             raise CatalogError("TMDB API key is required for TMDB titles.")
-        return _tmdb_meta(kind, mid, key)
+        return _tmdb_meta(kind, mid, key, country=(tmdb or {}).get("country", ""))
     m = (_get(f"/meta/{kind}/{mid}.json") or {}).get("meta")
     if not m:
         raise CatalogError("Title not found.")

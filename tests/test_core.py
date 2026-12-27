@@ -1081,9 +1081,35 @@ class CatalogRegionFilters(unittest.TestCase):
             catalog.catalog("movie", "top", search="Hello", tmdb=tmdb)
             self.assertEqual(calls[-1][0], "/search/movie")
             self.assertNotIn("with_origin_country", calls[-1][1])
+
+            # Regional certification_country + certification.lte match the active country
+            catalog.catalog("movie", "top", tmdb=tmdb, max_maturity="teen", country="PH", language="tl")
+            self.assertEqual(calls[-1][1]["certification_country"], "PH")
+            self.assertEqual(calls[-1][1]["certification.lte"], "R-13")
+            catalog.catalog("movie", "top", tmdb=tmdb, max_maturity="kids", country="JP", language="ja")
+            self.assertEqual(calls[-1][1]["certification_country"], "JP")
+            self.assertEqual(calls[-1][1]["certification.lte"], "G")
+            catalog.catalog("movie", "top", tmdb=tmdb, max_maturity="teen", country="", language="")
+            self.assertEqual(calls[-1][1]["certification_country"], "US")
+            self.assertEqual(calls[-1][1]["certification.lte"], "PG-13")
         finally:
             catalog._tmdb_get = old_tmdb
             catalog.clear_cache()
+
+    def test_regional_cert_mapping_and_kids_romance_block(self):
+        self.assertEqual(catalog.maturity_of("R-13"), "teen")
+        self.assertEqual(catalog.maturity_of("PG12"), "teen")
+        self.assertEqual(catalog.maturity_of("R-16"), "adult")
+        self.assertEqual(catalog.maturity_of("R-18"), "adult")
+        self.assertFalse(catalog.maturity_allowed("", "kids", ["Romance"]))
+        self.assertTrue(catalog.maturity_allowed("teen", "teen", ["Romance"]))
+        self.assertFalse(catalog.maturity_allowed("adult", "teen", ["Romance"]))
+        doc = {"release_dates": {"results": [
+            {"iso_3166_1": "US", "release_dates": [{"certification": "PG-13"}]},
+            {"iso_3166_1": "PH", "release_dates": [{"certification": "R-18"}]},
+        ]}}
+        self.assertEqual(catalog._tmdb_cert_movie(doc, "PH"), "R-18")
+        self.assertEqual(catalog._tmdb_cert_movie(doc, ""), "PG-13")
 
     def test_tmdb_region_settings_persistence_and_validation(self):
         saved = state.save_settings({"tmdb": {"enabled": True, "apikey": "secret-k", "country": "ph", "language": "TL"}})
