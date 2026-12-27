@@ -25,6 +25,7 @@ CATS = ("top", "imdbRating", "year")
 IMDB_RE = re.compile(r"^tt\d{5,10}$")
 TMDB_RE = re.compile(r"^tmdb:\d{1,10}$")
 ID_RE = re.compile(r"^(?:tt\d{5,10}|tmdb:\d{1,10})$")
+STREMIO_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9:._-]{0,120}$")
 COUNTRY_RE = re.compile(r"^[A-Z]{2}$")
 LANG_RE = re.compile(r"^[a-z]{2}$")
 
@@ -147,7 +148,8 @@ def _get(path, ttl=1800, base=BASE):
         with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=15) as r:
             data = json.loads(r.read() or b"null")
     except (OSError, ValueError) as e:
-        raise CatalogError("The catalogue (%s) is unreachable right now." % ("Kitsu" if base == KITSU else "Cinemeta")) from e
+        label = "Kitsu" if base == KITSU else ("Cinemeta" if base == BASE else "Addon")
+        raise CatalogError("The catalogue (%s) is unreachable right now." % label) from e
     with _lock:
         if len(_cache) > 400:
             _cache.clear()
@@ -526,6 +528,126 @@ def meta(kind, mid, tmdb=None):
                 "overview": _t(v.get("overview") or v.get("description") or "")[:300],
                 "thumb": v.get("thumbnail") or ""})
         order = sorted(k for k in seasons if k > 0) + ([0] if 0 in seasons else [])  # specials last
+        out["seasons"] = [{"season": k, "episodes": sorted(seasons[k], key=lambda x: x["e"])} for k in order]
+    return out
+
+
+def _addon_item(m, kind, addon_id):
+    mid = str(m.get("imdb_id") or m.get("id") or "").strip()
+    if not STREMIO_ID_RE.match(mid):
+        return None
+    raw_g = m.get("genres") or m.get("genre") or []
+    genres = [_t(str(g)) for g in raw_g if g][:4] if isinstance(raw_g, list) else []
+    item = {
+        "id": mid,
+        "type": kind,
+        "name": _t(str(m.get("name") or mid)),
+        "year": str(m.get("releaseInfo") or m.get("year") or ""),
+        "poster": str(m.get("poster") or ""),
+        "rating": str(m.get("imdbRating") or ""),
+        "genres": genres,
+        "background": str(m.get("background") or ""),
+        "blurb": _t(str(m.get("description") or ""))[:160],
+        "addon_id": addon_id,
+    }
+    if kind == "anime" and isinstance(m.get("aliases"), list):
+        item["aliases"] = [_t(str(a)) for a in m["aliases"] if a][:6]
+    return item
+
+
+def addon_catalog(base_url, raw_type, cat_id, kind, addon_id, genre="", skip=0, search="", max_maturity="all"):
+    """Fetch a catalog from a user-configured Stremio addon and normalize into Reelpeer items."""
+    extra = []
+    if search:
+        extra.append("search=" + urllib.parse.quote(str(search).strip()))
+    else:
+        if genre:
+            extra.append("genre=" + urllib.parse.quote(str(genre)))
+        if skip:
+            extra.append(f"skip={int(skip)}")
+    path = f"/catalog/{urllib.parse.quote(raw_type, safe='')}/{urllib.parse.quote(cat_id, safe='')}"
+    if extra:
+        path += "/" + "&".join(extra)
+    path += ".json"
+    metas = (_get(path, ttl=300, base=base_url) or {}).get("metas") or []
+    items = []
+    for m in metas:
+        if not isinstance(m, dict):
+            continue
+        it = _addon_item(m, kind, addon_id)
+        if it:
+            items.append(it)
+    if max_maturity != "all":
+        items = [it for it in items if maturity_allowed("", max_maturity, it.get("genres"))]
+    return items
+
+
+def addon_meta(base_url, raw_type, mid, kind, addon_id):
+    """Fetch title metadata from a user-configured Stremio addon."""
+    if not STREMIO_ID_RE.match(mid or ""):
+        raise ValueError("bad title id")
+    path = f"/meta/{urllib.parse.quote(raw_type, safe='')}/{urllib.parse.quote(mid, safe=':')}.json"
+    m = (_get(path, ttl=1800, base=base_url) or {}).get("meta")
+    if not isinstance(m, dict):
+        raise CatalogError("Title not found.")
+    base_it = _addon_item(m, kind, addon_id) or {"id": mid, "type": kind, "name": _t(str(m.get("name") or mid)),
+                                                  "year": "", "poster": "", "rating": "", "genres": [],
+                                                  "background": "", "blurb": "", "addon_id": addon_id}
+    trailer = next((t.get("ytId") or t.get("source") for t in (m.get("trailerStreams") or m.get("trailers") or [])
+                    if isinstance(t, dict) and (t.get("ytId") or t.get("source"))), "")
+    cert = str(m.get("ageRating") or m.get("certification") or "").strip()
+    out = {
+        **base_it,
+        "imdb_id": mid if IMDB_RE.match(mid) else (str(m.get("imdb_id") or "") if IMDB_RE.match(str(m.get("imdb_id") or "")) else ""),
+        "cert": cert,
+        "maturity": maturity_of(cert),
+        "description": _t(str(m.get("description") or "")),
+        "runtime": str(m.get("runtime") or ""),
+        "cast": [_t(str(x)) for x in (m.get("cast") or [])[:6] if x],
+        "director": [_t(str(x)) for x in (m.get("director") or [])[:2] if x],
+        "trailer": str(trailer or ""),
+        "seasons": [],
+    }
+    if kind == "anime":
+        eps = []
+        for v in m.get("videos") or []:
+            if not isinstance(v, dict):
+                continue
+            try:
+                e = int(v.get("episode") or v.get("number"))
+            except (TypeError, ValueError):
+                continue
+            eps.append({
+                "s": 1, "e": e,
+                "name": _t(str(v.get("title") or v.get("name") or f"Episode {e}")),
+                "released": str(v.get("released") or v.get("firstAired") or "")[:10],
+                "overview": _t(str(v.get("overview") or v.get("description") or ""))[:300],
+                "thumb": str(v.get("thumbnail") or ""),
+                "imdbS": v.get("imdbSeason"),
+                "imdbE": v.get("imdbEpisode"),
+                "abs": v.get("absoluteEpisode"),
+            })
+        eps.sort(key=lambda x: x["e"])
+        if eps:
+            out["seasons"] = [{"season": 1, "episodes": eps}]
+    elif kind == "series":
+        seasons = {}
+        for v in m.get("videos") or []:
+            if not isinstance(v, dict):
+                continue
+            try:
+                s = int(v.get("season"))
+                e = int(v.get("episode") or v.get("number"))
+            except (TypeError, ValueError):
+                continue
+            seasons.setdefault(s, []).append({
+                "s": s, "e": e,
+                "name": _t(str(v.get("name") or v.get("title") or f"Episode {e}")),
+                "released": str(v.get("released") or v.get("firstAired") or "")[:10],
+                "overview": _t(str(v.get("overview") or v.get("description") or ""))[:300],
+                "thumb": str(v.get("thumbnail") or ""),
+            })
+        order = sorted(k for k in seasons if k > 0) + ([0] if 0 in seasons else [])
         out["seasons"] = [{"season": k, "episodes": sorted(seasons[k], key=lambda x: x["e"])} for k in order]
     return out
 

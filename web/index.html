@@ -1077,8 +1077,13 @@ const tmdbActive=()=>!!(cfg.catalog&&cfg.catalog.tmdb_active);
 const browseRegion=t=>{const saved=store.get("breg-"+t,null);
   return saved&&typeof saved==="object"?{country:saved.country||"",language:saved.language||""}:
     {country:(cfg.catalog&&cfg.catalog.country)||"",language:(cfg.catalog&&cfg.catalog.language)||""}};
-const viewBrowse=async(type,cat,genre)=>{const isS=cat==="search",C=catsOf(type);if(!isS)cat=C[cat]?cat:Object.keys(C)[0];const label=typeLabel(type);
-  const useReg=!isS&&type!=="anime"&&tmdbActive();
+const addonCatalogsFor=t=>(cfg.addon_catalogs||[]).filter(c=>c.type===t);
+const viewBrowse=async(type,cat,genre)=>{const isS=cat==="search",C=catsOf(type),adCats=addonCatalogsFor(type);
+  let adCat=null;
+  if(!isS&&cat&&cat.startsWith("addon:")){adCat=adCats.find(c=>`addon:${c.addon_id}:${c.id}`===cat)||null}
+  if(!isS&&!adCat)cat=C[cat]?cat:Object.keys(C)[0];
+  const label=typeLabel(type);
+  const useReg=!isS&&!adCat&&type!=="anime"&&tmdbActive();
   const reg=useReg?browseRegion(type):{country:"",language:""};
   const pane=getPane(type),routeKey=isS?`browse/${type}/search/${genre||""}`:`browse/${type}/${cat}/${genre||""}|${reg.country}|${reg.language}`;
   if(pane.route===routeKey&&pane.el.children.length){
@@ -1093,7 +1098,11 @@ const viewBrowse=async(type,cat,genre)=>{const isS=cat==="search",C=catsOf(type)
   const x=btn("×","x",()=>{inp.value="";fld.classList.remove("has");go(store.get("lastCat-"+type,`#browse/${type}`))});x.setAttribute("aria-label","Clear search");
   fld.append(inp,x);sf.append(fld);
   const f=el("div","filters");
-  Object.entries(C).forEach(([k,l])=>f.append(btn(l,"chip"+(!isS&&k===cat?" on":""),()=>go(`#browse/${type}/${k}`))));
+  Object.entries(C).forEach(([k,l])=>f.append(btn(l,"chip"+(!isS&&!adCat&&k===cat?" on":""),()=>go(`#browse/${type}/${k}`))));
+  const nameCounts={};adCats.forEach(c=>{nameCounts[c.name]=(nameCounts[c.name]||0)+1});
+  adCats.forEach(c=>{const ck=`addon:${c.addon_id}:${c.id}`;
+    const lbl=nameCounts[c.name]>1?`${c.addon_name} · ${c.name}`:c.name;
+    f.append(btn(lbl,"chip"+(!isS&&adCat===c?" on":""),()=>go(`#browse/${type}/${encodeURIComponent(ck)}`)))});
   const sel=el("select");sel.setAttribute("aria-label",cat==="year"?"Year":"Genre");sel.hidden=true;if(!isS)f.append(sel);
   let cSel=null,lSel=null;
   if(useReg){
@@ -1145,18 +1154,22 @@ const viewBrowse=async(type,cat,genre)=>{const isS=cat==="search",C=catsOf(type)
     const cn=reg.country?((cfg.catalog.countries||[]).find(x=>x.code===reg.country)||{}).name||reg.country:"";
     const ln=reg.language?((cfg.catalog.languages||[]).find(x=>x.code===reg.language)||{}).name||reg.language:"";
     const parts=[cn,ln].filter(Boolean);return parts.length?" · "+parts.join(" · "):""};
-  const fillOpts=()=>{const list=((opts||{})[type]||{})[cat]||[];
-    if(cat==="year"&&!genre)genre=list[0]||String(new Date().getFullYear());
+  const headingText=()=>adCat?`${genre?genre+" ":""}${adCat.name} · ${adCat.addon_name}`:`${genre?genre+" ":""}${label}${cat==="year"?"":" · "+C[cat]}${regTag()}`;
+  const fillOpts=()=>{const list=adCat?(adCat.genres||[]):(((opts||{})[type]||{})[cat]||[]);
+    if(!adCat&&cat==="year"&&!genre)genre=list[0]||String(new Date().getFullYear());
     sel.replaceChildren();const o0=el("option",null,cat==="year"?"Year":"All genres");o0.value="";if(cat!=="year")sel.append(o0);
     list.forEach(g=>{const o=el("option",null,g);o.value=g;o.selected=g===genre;sel.append(o)});
     if(list.length)sel.hidden=false;else sel.remove();
-    sel.onchange=()=>go(`#browse/${type}/${cat}`+(sel.value?"/"+encodeURIComponent(sel.value):""));
-    h.firstChild.textContent=`${genre?genre+" ":""}${label}${cat==="year"?"":" · "+C[cat]}${regTag()}`};
-  const catUrl=sk=>`/api/catalog?type=${type}&cat=${cat}&genre=${encodeURIComponent(genre||"")}`+(useReg?`&country=${encodeURIComponent(reg.country)}&language=${encodeURIComponent(reg.language)}`:"")+(sk?`&skip=${sk}`:"");
+    sel.onchange=()=>go(`#browse/${type}/${encodeURIComponent(cat)}`+(sel.value?"/"+encodeURIComponent(sel.value):""));
+    h.firstChild.textContent=headingText()};
+  const catUrl=sk=>adCat
+    ?`/api/addon/catalog?addon=${encodeURIComponent(adCat.addon_id)}&type=${type}&id=${encodeURIComponent(adCat.id)}&genre=${encodeURIComponent(genre||"")}`+(sk?`&skip=${sk}`:"")
+    :`/api/catalog?type=${type}&cat=${cat}&genre=${encodeURIComponent(genre||"")}`+(useReg?`&country=${encodeURIComponent(reg.country)}&language=${encodeURIComponent(reg.language)}`:"")+(sk?`&skip=${sk}`:"");
   let skip=0,items=[];
   const appendGot=got=>{const base=items.length;if(!skip){grid.replaceChildren();shown.length=0}
     const seen=new Set(items.map(i=>i.id));const fresh=got.filter(i=>!seen.has(i.id));items.push(...fresh);shown.push(...fresh);
-    grid.append(...fresh.map((it,idx)=>poster(it,style,base+idx<12)));skip+=got.length;more.hidden=got.length<20||!fresh.length;
+    grid.append(...fresh.map((it,idx)=>poster(it,style,base+idx<12)));skip+=got.length;
+    more.hidden=(adCat&&!adCat.supports_skip)||got.length<(adCat?10:20)||!fresh.length;
     cnt.textContent=`${items.length} titles`;if(!items.length)grid.replaceChildren(el("div","empty","Nothing here."))};
   const load=async()=>{more.disabled=true;more.textContent="Loading…";
     try{appendGot(await catGet(catUrl(skip)))}
@@ -1164,11 +1177,11 @@ const viewBrowse=async(type,cat,genre)=>{const isS=cat==="search",C=catsOf(type)
     more.disabled=false;more.textContent="Load more";
     requestAnimationFrame(()=>{if(pane.io&&!pane.el.hidden&&!more.hidden&&more.isConnected&&more.getBoundingClientRect().top<innerHeight+1200)load()})};
   more.onclick=load;
-  if(opts)fillOpts();
-  const cached0=(opts||cat!=="year")?catPeek(catUrl(0)):null;
-  if(cached0){h.firstChild.textContent=`${genre?genre+" ":""}${label}${cat==="year"?"":" · "+C[cat]}${regTag()}`;appendGot(cached0);pane.el.replaceChildren(wrap);showPane(type,0)}
+  if(adCat||opts)fillOpts();
+  const cached0=(adCat||opts||cat!=="year")?catPeek(catUrl(0)):null;
+  if(cached0){h.firstChild.textContent=headingText();appendGot(cached0);pane.el.replaceChildren(wrap);showPane(type,0)}
   else{grid.append(...posterSkeletons(12));pane.el.replaceChildren(wrap);showPane(type,0)}
-  if(!opts){try{opts=await api("/api/options")}catch(e){toast(e.message,true)}if(!wrap.isConnected)return;fillOpts()}
+  if(!adCat&&!opts){try{opts=await api("/api/options")}catch(e){toast(e.message,true)}if(!wrap.isConnected)return;fillOpts()}
   if(!cached0)await load();
   // infinite scroll: load the next page when the button comes within ~2 screens of view (button stays as a fallback)
   if("IntersectionObserver" in window&&wrap.isConnected){pane.io=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting)&&!pane.el.hidden&&!more.hidden&&!more.disabled&&more.isConnected)load()},{rootMargin:"0px 0px 1200px 0px"});pane.io.observe(more)}};
@@ -1182,9 +1195,10 @@ const makeHero=m=>{const hero=el("div","hero"),bg=el("div","bg");if(safeImg(m.ba
   info.append(facts);inn.append(ps,info);hero.append(bg,inn);return hero};
 const viewTitle=async(type,id,season,epNo)=>{const pane=getPane("sub");
   const back=btn("← Back","back",()=>{if(history.length>1)history.back();else go("#browse/"+type)});
-  const box=el("div"),metaUrl=`/api/meta?type=${type}&id=${id}`;
+  const prev=previewMap.get(`${type}:${id}`);
+  const box=el("div"),metaUrl=`/api/meta?type=${type}&id=${encodeURIComponent(id)}`+(prev&&prev.addon_id?`&addon=${encodeURIComponent(prev.addon_id)}`:"");
   let m=catPeek(metaUrl);
-  if(!m){const prev=previewMap.get(`${type}:${id}`);
+  if(!m){
     if(prev){document.title=prev.name+" · "+cfg.name;box.append(makeHero(prev),el("div","sk"))}
     else box.append(...Array.from({length:3},()=>el("div","sk")));
     pane.el.replaceChildren(back,box);showPane("sub",0);
@@ -1203,9 +1217,9 @@ const viewTitle=async(type,id,season,epNo)=>{const pane=getPane("sub");
     wb.onclick=async()=>{try{const next=!on;await api("/api/watchlist",{item:{type,id:m.id,name:m.name,poster:m.poster,year:m.year},on:next});set(next);
       if(wlCache){const k=`${type}:${m.id}`;wlCache=next?[{key:k,type,id:m.id,name:m.name,poster:m.poster,year:m.year},...wlCache.filter(x=>x.key!==k)]:wlCache.filter(x=>x.key!==k)}
       toast(on?"Added to your watchlist":"Removed from your watchlist")}catch(e){toast(e.message,true)}};acts.append(wb)}
-  const extHref=type==="anime"?"https://kitsu.app/anime/"+String(m.id).split(":")[1]:m.imdb_id?"https://www.imdb.com/title/"+m.imdb_id+"/":(m.tmdb_id?`https://www.themoviedb.org/${type==="series"?"tv":"movie"}/${m.tmdb_id}`:"https://www.imdb.com/title/"+m.id+"/");
-  const extLbl=type==="anime"?"Kitsu":(m.imdb_id||/^tt/.test(m.id)?"IMDb":"TMDB");
-  const imdb=el("a","btnlink ghost",extLbl);imdb.href=extHref;imdb.target="_blank";imdb.rel="noopener";acts.append(imdb);box.append(acts);
+  const extHref=/^kitsu:\d+$/.test(String(m.id))?"https://kitsu.app/anime/"+String(m.id).split(":")[1]:m.imdb_id?"https://www.imdb.com/title/"+m.imdb_id+"/":(m.tmdb_id?`https://www.themoviedb.org/${type==="series"?"tv":"movie"}/${m.tmdb_id}`:(/^tt\d+$/.test(String(m.id))?"https://www.imdb.com/title/"+m.id+"/":""));
+  const extLbl=/^kitsu:\d+$/.test(String(m.id))?"Kitsu":(m.imdb_id||/^tt\d+$/.test(String(m.id))?"IMDb":(m.tmdb_id?"TMDB":""));
+  if(extHref&&extLbl){const imdb=el("a","btnlink ghost",extLbl);imdb.href=extHref;imdb.target="_blank";imdb.rel="noopener";acts.append(imdb)}box.append(acts);
   const sh=el("h2"),cnt=el("span"),sbox=el("div");
   const baseCtx={type,id:m.id,name:m.name,poster:m.poster||"",background:m.background||""};const lookupId=m.imdb_id||m.id;await loadProgress();
   if(type==="anime")return animeEpisodes(m,box,sh,cnt,sbox,baseCtx,season);
@@ -1556,7 +1570,7 @@ const viewSettings=async()=>{const pane=getPane("sub"),wrap=el("div","setwrap");
     :"Reelpeer doesn't include any torrent sites. Add Torznab feeds from your own Jackett or Prowlarr: copy each feed's URL and API key from there. Title pages search by IMDb id where the indexer supports it, otherwise by name.");
   let drawAd=null;
   if(has("stremio_addons")){
-    const adHead=el("p",null,"Stremio-compatible stream addons (torrent infoHash)");adHead.style.cssText="font-weight:600;color:var(--ink);margin:2px 0 0";so.append(adHead);
+    const adHead=el("p",null,"Stremio-compatible addons (streams, catalogues & metadata)");adHead.style.cssText="font-weight:600;color:var(--ink);margin:2px 0 0";so.append(adHead);
     const adBox=el("div");adBox.style.cssText="display:grid;gap:10px";so.append(adBox);
     drawAd=()=>{adBox.replaceChildren(...S.addons.map((a,i)=>{const c=el("div","set");c.style.cssText="margin:0;padding:10px;background:var(--bg2)";
         const inp=(id,v,ph,type)=>{const x=el("input");x.type=type||"text";x.id=id;x.value=v||"";x.placeholder=ph||"";x.autocomplete="off";x.setAttribute("autocapitalize","off");return x};
@@ -1566,12 +1580,17 @@ const viewSettings=async()=>{const pane=getPane("sub"),wrap=el("div","setwrap");
         const res=el("p",null,"");const test=btn("Test","ghost",async()=>{test.disabled=true;res.textContent="Testing…";
           try{const r=await api("/api/addons/test",{url:a.url||"",id:a.id||""});
             if(!a.name&&r.name){a.name=r.name;nm.value=r.name}
-            const extra=[r.version?"v"+r.version:"",r.types&&r.types.length?"("+r.types.join(", ")+")":""].filter(Boolean).join(" ");
-            res.textContent="✓ Works: "+r.name+(extra?" "+extra:"")}catch(e){res.textContent="✗ "+e.message}test.disabled=false});
+            const caps=[];
+            if(r.has_stream)caps.push("streams");
+            if(r.catalog_count)caps.push(r.catalog_count+(r.catalog_count===1?" catalog":" catalogs"));
+            if(r.has_meta)caps.push("meta");
+            const extra=[r.version?"v"+r.version:"",caps.length?caps.join(", "):"",r.types&&r.types.length?"("+r.types.join(", ")+")":""].filter(Boolean).join(" · ");
+            res.textContent="✓ Works: "+r.name+(extra?" · "+extra:"")}catch(e){res.textContent="✗ "+e.message}test.disabled=false});
         const del=btn("Remove","ghost",()=>{S.addons.splice(i,1);drawAd()});
         const btns=el("div","btns");btns.style.justifyContent="flex-start";btns.append(test,del);
-        c.append(row("Name",nm,true),row("Manifest URL",ur,true),row("Enabled",chk("s-ad-e"+i,a.enabled!==false,v=>a.enabled=v)),btns,res);return c}),
-      btn("+ Add Stremio addon","ghost",()=>{S.addons.push({name:"",url:"",enabled:true});drawAd()}))};
+        c.append(row("Name",nm,true),row("Manifest URL",ur,true),row("Enabled",chk("s-ad-e"+i,a.enabled!==false,v=>a.enabled=v)),
+          ...(has("users")?[row("Admin profiles only",chk("s-ad-a"+i,!!a.admin_only,v=>a.admin_only=v))]:[]),btns,res);return c}),
+      btn("+ Add Stremio addon","ghost",()=>{S.addons.push({name:"",url:"",enabled:true,admin_only:false});drawAd()}))};
     S.addons=S.addons||[];drawAd();
     const tzHead=el("p",null,"Torznab feeds (Jackett / Prowlarr)");tzHead.style.cssText="font-weight:600;color:var(--ink);margin:8px 0 0";so.append(tzHead)}
   const tzBox=el("div");tzBox.style.cssText="display:grid;gap:10px";so.append(tzBox);
@@ -1626,7 +1645,7 @@ const render=(fromClick)=>{explicitNav=!!fromClick;const curKey=location.pathnam
   document.title=cfg.name;closeES();closeSheet();
   if(has("users")&&(p[0]==="profiles"||!me))viewProfiles();   // no profile chosen yet: that comes first
   else if(p[0]==="browse"&&["movie","series","anime"].includes(p[1]))viewBrowse(p[1],p[2]||"top",p.slice(3).join("/"));
-  else if(p[0]==="title"&&((p[1]==="movie"||p[1]==="series")&&/^(?:tt\d+|tmdb:\d+)$/.test(p[2]||"")||p[1]==="anime"&&/^kitsu:\d+$/.test(p[2]||"")))viewTitle(p[1],p[2],p[3],p[4]);
+  else if(p[0]==="title"&&["movie","series","anime"].includes(p[1])&&/^[A-Za-z0-9][A-Za-z0-9:._-]{0,120}$/.test(p[2]||""))viewTitle(p[1],p[2],p[3],p[4]);
   else if(p[0]==="settings"&&has("settings"))viewSettings();
   else if(p[0]==="search"||(!p[0]&&new URLSearchParams(location.search).get("q")))viewSearch();
   else viewHome()};

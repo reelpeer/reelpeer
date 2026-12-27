@@ -119,6 +119,7 @@ def settings(reveal=False):
                    **({"apikey": t.get("apikey", "")} if reveal else {"apikey_set": bool(t.get("apikey"))}))
               for t in d.get("torznab") or []]
         ad = [dict({k: a.get(k) for k in ("id", "name", "enabled")},
+                   admin_only=bool(a.get("admin_only")),
                    **({"url": a.get("url", "")} if reveal else {
                        "url_set": bool(a.get("url")),
                        "url_masked": mask_addon_url(a.get("url", "")),
@@ -162,7 +163,8 @@ def _clean_addons(new_list, old_list):
                 raise ValueError(f"Addon {i + 1}: enter a manifest.json URL")
         host = urllib.parse.urlsplit(url).hostname or "Addon"
         name = (str(a.get("name") or "").strip() or host)[:60]
-        out.append({"id": aid, "name": name, "url": url, "enabled": a.get("enabled", True) is not False})
+        out.append({"id": aid, "name": name, "url": url, "enabled": a.get("enabled", True) is not False,
+                    "admin_only": bool(a.get("admin_only"))})
     return out
 
 

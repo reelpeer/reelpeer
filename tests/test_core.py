@@ -915,11 +915,11 @@ class StremioAddons(unittest.TestCase):
         old_get = sources.get_json
         try:
             sources.get_json = lambda url, data=None, headers=None: {
-                "id": "org.example.subs", "name": "Subs", "resources": ["subtitles", {"name": "catalog"}],
+                "id": "org.example.subs", "name": "Subs", "resources": ["subtitles"],
             }
             with self.assertRaises(RuntimeError) as cm:
                 sources.stremio_manifest("https://subs.example/configure")
-            self.assertEqual(str(cm.exception), "Addon provides subtitles, catalog only (no streams)")
+            self.assertEqual(str(cm.exception), "Addon provides subtitles only (no streams or catalogs)")
         finally:
             sources.get_json = old_get
 
@@ -1097,6 +1097,139 @@ class CatalogRegionFilters(unittest.TestCase):
             state.save_settings({"tmdb": {"language": "invalid"}})
         # Clean up test settings
         state.save_settings({"tmdb": {"enabled": False, "clear_key": True, "country": "", "language": ""}})
+
+
+class StremioCatalogsAndMeta(unittest.TestCase):
+    def test_catalog_meta_manifest_and_admin_only_gating(self):
+        import server
+        h = "a" * 40
+        old_src_get = sources.get_json
+        old_cat_get = catalog._get
+        created = []
+        admin = state.create_user("AddonAdmin", "admin")
+        created.append(admin)
+        member = state.create_user("AddonMember", "member")
+        created.append(member)
+
+        manifests = {
+            "https://cat.example/manifest.json": {
+                "id": "org.example.cat",
+                "name": "Regional Hub",
+                "version": "1.2.0",
+                "resources": ["catalog", "meta"],
+                "types": ["movie", "tv"],
+                "idPrefixes": ["reg:"],
+                "catalogs": [
+                    {"type": "movie", "id": "featured", "name": "Regional Picks",
+                     "extra": [{"name": "genre", "options": ["Drama", "Comedy"]}, {"name": "skip"}]},
+                    {"type": "tv", "id": "shows", "name": "Local Series"},
+                    {"type": "movie", "id": "search-only", "name": "Search Only",
+                     "extra": [{"name": "search", "isRequired": True}]},
+                ],
+            },
+            "https://priv.example/manifest.json": {
+                "id": "org.example.priv",
+                "name": "Admin Hub",
+                "version": "1.0.0",
+                "resources": ["catalog", "meta", "stream"],
+                "types": ["movie"],
+                "idPrefixes": ["priv:"],
+                "catalogs": [{"type": "movie", "id": "vault", "name": "Vault"}],
+            },
+        }
+
+        def fake_src_get(url, data=None, headers=None):
+            if url in manifests:
+                return manifests[url]
+            if url == "https://priv.example/stream/movie/priv:1.json":
+                return {"streams": [{"title": "Vault.Film.1080p.mp4", "infoHash": h, "behaviorHints": {"videoSize": 900_000_000}}]}
+            raise AssertionError(f"Unexpected sources URL: {url}")
+
+        def fake_cat_get(path, ttl=1800, base=catalog.BASE):
+            if base == "https://cat.example" and path == "/catalog/movie/featured/genre=Drama&skip=20.json":
+                return {"metas": [
+                    {"id": "reg:101", "type": "movie", "name": "Drama Film", "releaseInfo": "2024", "genres": ["Drama"]},
+                    {"id": "reg:102", "type": "movie", "name": "Horror Film", "releaseInfo": "2024", "genres": ["Horror"]},
+                ]}
+            if base == "https://cat.example" and path == "/meta/tv/reg:200.json":
+                return {"meta": {
+                    "id": "reg:200", "type": "tv", "name": "Local Show", "releaseInfo": "2023",
+                    "genres": ["Drama"], "description": "Series desc",
+                    "videos": [
+                        {"season": 1, "episode": 2, "name": "Ep Two"},
+                        {"season": 1, "episode": 1, "name": "Ep One"},
+                    ],
+                }}
+            if base == "https://priv.example" and path == "/catalog/movie/vault.json":
+                return {"metas": [{"id": "priv:1", "type": "movie", "name": "Private Film", "releaseInfo": "2025"}]}
+            if base == "https://priv.example" and path == "/meta/movie/priv:1.json":
+                return {"meta": {"id": "priv:1", "type": "movie", "name": "Private Film", "releaseInfo": "2025"}}
+            raise AssertionError(f"Unexpected catalog URL: {base}{path}")
+
+        sources.get_json = fake_src_get
+        catalog._get = fake_cat_get
+        sources.clear_cache()
+        catalog.clear_cache()
+        try:
+            # Catalog-only addon manifest accepted; search-required catalog skipped; 'tv' normalized to 'series'
+            info = sources.stremio_manifest("https://cat.example/manifest.json")
+            self.assertEqual(info["resources"], ["catalog", "meta"])
+            self.assertFalse(info["has_stream"])
+            self.assertTrue(info["has_meta"])
+            self.assertEqual([(c["type"], c["id"]) for c in info["catalogs"]], [("movie", "featured"), ("series", "shows")])
+
+            saved = state.save_settings({"addons": [
+                {"name": "Regional Hub", "url": "https://cat.example/manifest.json", "enabled": True, "admin_only": False},
+                {"name": "Admin Hub", "url": "https://priv.example/manifest.json", "enabled": True, "admin_only": True},
+            ]})
+            cat_id = saved["addons"][0]["id"]
+            priv_id = saved["addons"][1]["id"]
+            self.assertFalse(saved["addons"][0]["admin_only"])
+            self.assertTrue(saved["addons"][1]["admin_only"])
+
+            # Admin sees both addons' catalogs; member sees only non-admin_only catalogs
+            admin_cats = sources.stremio_catalogs(server._visible_settings(admin)["addons"])
+            member_cats = sources.stremio_catalogs(server._visible_settings(member)["addons"])
+            self.assertEqual({c["addon_id"] for c in admin_cats}, {cat_id, priv_id})
+            self.assertEqual({c["addon_id"] for c in member_cats}, {cat_id})
+
+            # Addon catalog fetch applies genre/skip and maturity filtering
+            kid = {"id": "u-kid", "role": "member", "maturity": "kids"}
+            items_all = server.addon_catalog_for(member, cat_id, "movie", "featured", genre="Drama", skip=20)
+            items_kid = server.addon_catalog_for(kid, cat_id, "movie", "featured", genre="Drama", skip=20)
+            self.assertEqual([i["id"] for i in items_all], ["reg:101", "reg:102"])
+            self.assertEqual([i["id"] for i in items_kid], ["reg:101"])
+
+            # Non-admin blocked from admin_only catalog and meta
+            with self.assertRaises(server.Forbidden):
+                server.addon_catalog_for(member, priv_id, "movie", "vault")
+            with self.assertRaises(server.Forbidden):
+                server.meta_for(member, "movie", "priv:1", addon_id=priv_id)
+            self.assertEqual(len(server.addon_catalog_for(admin, priv_id, "movie", "vault")), 1)
+            self.assertEqual(server.meta_for(admin, "movie", "priv:1")["name"], "Private Film")
+
+            # Custom series ID resolves metadata via addon & sorts episodes
+            sm = server.meta_for(member, "series", "reg:200")
+            self.assertEqual(sm["name"], "Local Show")
+            self.assertEqual([e["e"] for e in sm["seasons"][0]["episodes"]], [1, 2])
+
+            # Streams: catalog-only addon skipped cleanly; admin_only stream addon serves admin but not member
+            admin_res = server.streams("movie", "priv:1", None, None, "", user=admin)["results"]
+            member_res = server.streams("movie", "priv:1", None, None, "", user=member)["results"]
+            self.assertEqual(len(admin_res), 1)
+            self.assertEqual(admin_res[0]["hash"], h)
+            self.assertEqual(member_res, [])
+        finally:
+            sources.get_json = old_src_get
+            catalog._get = old_cat_get
+            sources.clear_cache()
+            catalog.clear_cache()
+            state.save_settings({"addons": []})
+            for u in reversed(created):
+                try:
+                    state.delete_user(u["id"])
+                except ValueError:
+                    pass
 
 
 if __name__ == "__main__":

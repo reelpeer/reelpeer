@@ -45,7 +45,7 @@ HASH_RE = re.compile(r"^[0-9a-f]{40}$")
 human = sources.human
 PREBUFFER_HEAD = 12 * 1024 * 1024   # first 12 MB of the file
 PREBUFFER_TAIL = 2 * 1024 * 1024    # and the last 2 MB (MP4 index often lives at the end)
-FEATURES = ["streams", "settings", "progress", "watchlist", "prebuffer", "users", "upnext", "hls_seek", "live_search", "files", "tmdb", "prefs_per_user", "pin", "maturity", "tracks", "avatars", "stremio_addons", "catalog_filters"]
+FEATURES = ["streams", "settings", "progress", "watchlist", "prebuffer", "users", "upnext", "hls_seek", "live_search", "files", "tmdb", "prefs_per_user", "pin", "maturity", "tracks", "avatars", "stremio_addons", "catalog_filters", "stremio_catalogs"]
 COOKIE = "rp_user"          # active profile cookie ('u-xxxx' or 'u-xxxx.<pin_ver>' when PIN-locked)
 
 
@@ -68,9 +68,25 @@ NO_SOURCES = "No sources set up yet. Add a Stremio-compatible addon URL or Torzn
 ID_ONLY_SOURCES = "Pick a title above to see streams. Your configured addons look up streams by title ID; add a Torznab feed for direct release search."
 
 
-def search(q):
+def _is_admin(user):
+    return (not state.users()) or bool(user and user.get("role") == "admin")
+
+
+def _visible_settings(user):
+    return sources.filter_addons(state.settings(reveal=True), allow_admin=_is_admin(user))
+
+
+def _valid_stream_id(kind, mid):
+    if not mid:
+        return False
+    if kind == "anime":
+        return bool(catalog.KITSU_RE.match(mid) or catalog.STREMIO_ID_RE.match(mid))
+    return bool(catalog.ID_RE.match(mid) or catalog.STREMIO_ID_RE.match(mid))
+
+
+def search(q, user=None):
     try:
-        res, failed = sources.text_search(q, state.settings(reveal=True))
+        res, failed = sources.text_search(q, _visible_settings(user))
     except sources.IdOnlySources:
         return []
     except sources.NoSources as e:
@@ -80,14 +96,14 @@ def search(q):
     return res
 
 
-def streams(kind, mid, season, episode, q):
+def streams(kind, mid, season, episode, q, user=None):
     """Precise lookup for a title/episode page (sources that search by id) + text search."""
     if kind not in ("movie", "series", "anime"):
         raise ValueError("bad type")
-    if kind == "anime" and not catalog.KITSU_RE.match(mid) or kind != "anime" and not catalog.ID_RE.match(mid):
+    if not _valid_stream_id(kind, mid):
         raise ValueError("bad id")
     try:
-        res, failed = sources.id_search(kind, mid, season, episode, q, state.settings(reveal=True))
+        res, failed = sources.id_search(kind, mid, season, episode, q, _visible_settings(user))
     except sources.NoSources:
         return {"results": [], "failed": [], "no_sources": True, "message": NO_SOURCES}
     except RuntimeError as e:
@@ -114,8 +130,81 @@ def _max_maturity(user):
     return (user.get("maturity") or "all") if user else "all"
 
 
-def meta_for(user, kind, mid):
-    m = catalog.meta(kind, mid, tmdb=_tmdb())
+def _addon_entry_for(user, addon_id):
+    entry = next((a for a in (state.settings(reveal=True).get("addons") or []) if a.get("id") == addon_id), None)
+    if not entry or not entry.get("enabled", True) or not entry.get("url"):
+        raise ValueError("Addon not found or disabled")
+    if entry.get("admin_only") and not _is_admin(user):
+        raise Forbidden("This addon is restricted to admin profiles")
+    return entry
+
+
+def _addon_meta_type(info, kind, mid):
+    """Return raw Stremio type string if this addon provides meta for (kind, mid), else None."""
+    if not info or not info.get("has_meta"):
+        return None
+    mc = info.get("meta_caps") or {}
+    prefixes = mc.get("id_prefixes")
+    if prefixes and not any((mid or "").startswith(p) for p in prefixes):
+        return None
+    types = mc.get("types") or []
+    if not types:
+        return kind
+    if kind in types:
+        return kind
+    if kind == "series" and "tv" in types:
+        return "tv"
+    if kind == "anime" and "series" in types:
+        return "series"
+    return None
+
+
+def addon_catalog_for(user, addon_id, kind, cat_id, genre="", skip=0, search=""):
+    entry = _addon_entry_for(user, addon_id)
+    info = sources.stremio_addon_info(entry["url"])
+    if not info:
+        raise catalog.CatalogError("Addon manifest is unreachable right now.")
+    cat = next((c for c in (info.get("catalogs") or []) if c["type"] == kind and c["id"] == cat_id), None)
+    if not cat:
+        raise ValueError("Catalog not found on this addon")
+    base = sources.stremio_base_url(entry["url"])
+    return catalog.addon_catalog(base, cat["raw_type"], cat["id"], kind, addon_id,
+                                 genre=genre, skip=skip, search=search, max_maturity=_max_maturity(user))
+
+
+def meta_for(user, kind, mid, addon_id=None):
+    m = None
+    is_standard = (kind == "anime" and bool(catalog.KITSU_RE.match(mid or ""))) or \
+                  (kind in ("movie", "series") and bool(catalog.ID_RE.match(mid or "")))
+    if addon_id:
+        entry = _addon_entry_for(user, addon_id)
+        info = sources.stremio_addon_info(entry["url"])
+        raw_t = _addon_meta_type(info, kind, mid)
+        if raw_t:
+            try:
+                m = catalog.addon_meta(sources.stremio_base_url(entry["url"]), raw_t, mid, kind, addon_id)
+            except catalog.CatalogError:
+                if not is_standard:
+                    raise
+    if m is None and is_standard:
+        m = catalog.meta(kind, mid, tmdb=_tmdb())
+    if m is None:
+        if not catalog.STREMIO_ID_RE.match(mid or ""):
+            raise ValueError("bad title id")
+        for entry in _visible_settings(user).get("addons") or []:
+            if not entry.get("enabled", True) or not entry.get("url"):
+                continue
+            info = sources.stremio_addon_info(entry["url"])
+            raw_t = _addon_meta_type(info, kind, mid)
+            if not raw_t:
+                continue
+            try:
+                m = catalog.addon_meta(sources.stremio_base_url(entry["url"]), raw_t, mid, kind, entry["id"])
+                break
+            except catalog.CatalogError:
+                continue
+        if m is None:
+            raise catalog.CatalogError("Title not found.")
     pm = _max_maturity(user)
     if not catalog.maturity_allowed(m.get("maturity"), pm, m.get("genres")):
         label = m.get("cert") or ("mature" if pm == "teen" else "restricted")
@@ -159,9 +248,18 @@ def test_addon(body):
         raise ValueError("The URL must start with http://, https://, or stremio://")
     try:
         info = sources.stremio_manifest(url)
-    except Exception as e:  # network, invalid manifest, non-stream addon...
+    except Exception as e:  # network, invalid manifest, unsupported addon...
         raise EngineError(f"Not working: {str(e)[:150]}") from e
-    return {"ok": True, "name": info["name"], "version": info["version"], "types": info["types"]}
+    return {
+        "ok": True,
+        "name": info["name"],
+        "version": info["version"],
+        "types": info["types"],
+        "resources": info.get("resources") or [],
+        "catalog_count": len(info.get("catalogs") or []),
+        "has_stream": bool(info.get("has_stream")),
+        "has_meta": bool(info.get("has_meta")),
+    }
 
 
 # ---------- engine ----------
@@ -703,6 +801,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, f.read(), "image/svg+xml" if u.path.endswith(".svg") else "image/png")
         if u.path == "/api/config":
             tm = _tmdb()
+            vis = _visible_settings(self.user())
             return self.send(200, {
                 "name": "Reelpeer", "version": VERSION, "key": "sb", "accent": "#2f9bff",
                 "features": FEATURES, "engine": ENG.name, "engine_mode": ENG.mode, "note": "",
@@ -714,24 +813,25 @@ class Handler(BaseHTTPRequestHandler):
                     "countries": [{"code": c, "name": n} for c, n in catalog.COUNTRIES],
                     "languages": [{"code": c, "name": n} for c, n in catalog.LANGUAGES],
                 },
+                "addon_catalogs": sources.stremio_catalogs(vis.get("addons") or []),
             })
         if u.path == "/api/search":
             q = g("q").strip()
             if not q:
                 return self.send(400, {"error": "Type something to search"})
-            return self.guard(lambda: (_check_search_allowed(self.need()), search(q))[1])
+            return self.guard(lambda: (lambda me: (_check_search_allowed(me), search(q, me))[1])(self.need()))
         if u.path == "/api/search/live":
             q = g("q").strip()
             if not q:
                 return self.send(400, {"error": "Type something to search"})
             return self.send_sse(lambda me: (_check_search_allowed(me),
-                                             sources.iter_text_search(q, state.settings(reveal=True)))[1])
+                                             sources.iter_text_search(q, _visible_settings(me)))[1])
         if u.path == "/api/streams":
             def num(k):
                 v = g(k)
                 return int(v) if v.isdigit() else None
-            return self.guard(lambda: (self.need(), streams(g("type"), g("id"), num("season"), num("episode"),
-                                                            g("q").strip()))[1])
+            return self.guard(lambda: (lambda me: streams(g("type"), g("id"), num("season"), num("episode"),
+                                                          g("q").strip(), me))(self.need()))
         if u.path == "/api/streams/live":
             def num(k):
                 v = g(k)
@@ -739,10 +839,10 @@ class Handler(BaseHTTPRequestHandler):
             kind, mid, q = g("type"), g("id"), g("q").strip()
             if kind not in ("movie", "series", "anime"):
                 return self.send(400, {"error": "bad type"})
-            if kind == "anime" and not catalog.KITSU_RE.match(mid) or kind != "anime" and not catalog.ID_RE.match(mid):
+            if not _valid_stream_id(kind, mid):
                 return self.send(400, {"error": "bad id"})
-            return self.send_sse(lambda _me: sources.iter_id_search(kind, mid, num("season"), num("episode"), q,
-                                                                    state.settings(reveal=True)))
+            return self.send_sse(lambda me: sources.iter_id_search(kind, mid, num("season"), num("episode"), q,
+                                                                   _visible_settings(me)))
         if u.path == "/api/files":
             return self.guard(lambda: torrent_files(self.need(), g("id").lower()))
         if u.path == "/api/now":
@@ -769,8 +869,11 @@ class Handler(BaseHTTPRequestHandler):
                                                       int(g("skip", "0") or 0), g("search").strip(),
                                                       tmdb=_tmdb(), max_maturity=_max_maturity(self.user()),
                                                       country=country, language=language))
+        if u.path == "/api/addon/catalog":
+            return self.guard(lambda: addon_catalog_for(self.need(), g("addon"), g("type", "movie"), g("id"),
+                                                        g("genre"), int(g("skip", "0") or 0), g("search").strip()))
         if u.path == "/api/meta":
-            return self.guard(lambda: meta_for(self.user(), g("type"), g("id")))
+            return self.guard(lambda: meta_for(self.user(), g("type"), g("id"), g("addon") or None))
         if u.path == "/api/disk":
             return self.guard(disk)
         if u.path == "/api/settings":

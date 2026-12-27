@@ -180,38 +180,113 @@ def stremio_base_url(url):
     return urllib.parse.urlunsplit((p.scheme, p.netloc, path, "", ""))
 
 
-def _manifest_stream_caps(manifest):
-    """Extract stream resource capabilities from a Stremio manifest dict, or None if unsupported."""
+def _manifest_resource_caps(manifest, res_name):
+    """Extract capabilities for a named Stremio resource ('stream', 'meta', 'catalog'), or None."""
     if not isinstance(manifest, dict):
         return None
     resources = manifest.get("resources")
     if not isinstance(resources, list):
         return None
-    stream_res = None
+    found = None
     for r in resources:
-        if r == "stream":
-            stream_res = {}
+        if r == res_name:
+            found = {}
             break
-        if isinstance(r, dict) and r.get("name") == "stream":
-            stream_res = r
+        if isinstance(r, dict) and r.get("name") == res_name:
+            found = r
             break
-    if stream_res is None:
+    if found is None:
         return None
-    raw_types = stream_res.get("types") if isinstance(stream_res.get("types"), list) else manifest.get("types")
+    raw_types = found.get("types") if isinstance(found.get("types"), list) else manifest.get("types")
     types = [str(t).strip().lower() for t in (raw_types or []) if isinstance(t, str) and t.strip()]
-    raw_pref = stream_res.get("idPrefixes") if "idPrefixes" in stream_res else manifest.get("idPrefixes")
+    raw_pref = found.get("idPrefixes") if "idPrefixes" in found else manifest.get("idPrefixes")
     prefixes = [str(x) for x in raw_pref if isinstance(x, str) and x] if isinstance(raw_pref, list) else None
     return {"types": types, "id_prefixes": prefixes}
 
 
+def _manifest_stream_caps(manifest):
+    """Extract stream resource capabilities from a Stremio manifest dict, or None if unsupported."""
+    return _manifest_resource_caps(manifest, "stream")
+
+
+def _norm_addon_type(raw_type):
+    t = str(raw_type or "").strip().lower()
+    if t == "tv":
+        return "series"
+    return t if t in ("movie", "series", "anime") else ""
+
+
+def _manifest_catalogs(manifest):
+    """Extract browsable catalog definitions from a Stremio manifest dict."""
+    if not isinstance(manifest, dict):
+        return []
+    raw_cats = manifest.get("catalogs")
+    if not isinstance(raw_cats, list):
+        return []
+    out = []
+    seen = set()
+    for c in raw_cats[:30]:
+        if not isinstance(c, dict):
+            continue
+        raw_type = str(c.get("type") or "").strip()
+        kind = _norm_addon_type(raw_type)
+        cid = str(c.get("id") or "").strip()
+        if not kind or not cid or len(cid) > 100 or "/" in cid:
+            continue
+        key = (kind, cid)
+        if key in seen:
+            continue
+        extras = c.get("extra") if isinstance(c.get("extra"), list) else []
+        req = {str(x).strip().lower() for x in (c.get("extraRequired") or []) if isinstance(x, str)}
+        sup = {str(x).strip().lower() for x in (c.get("extraSupported") or []) if isinstance(x, str)}
+        genres = []
+        search_required = False
+        unsupported_req = False
+        for e in extras:
+            if not isinstance(e, dict):
+                continue
+            ename = str(e.get("name") or "").strip().lower()
+            if not ename:
+                continue
+            sup.add(ename)
+            if e.get("isRequired"):
+                req.add(ename)
+            if ename == "genre" and isinstance(e.get("options"), list):
+                genres = [str(g).strip()[:60] for g in e["options"] if isinstance(g, str) and g.strip()][:80]
+        if "search" in req:
+            search_required = True
+        for rname in req:
+            if rname not in ("genre", "skip", "search"):
+                unsupported_req = True
+        # Skip catalogs that require an unsupported extra or are search-only (cannot be browsed)
+        if unsupported_req or search_required:
+            continue
+        seen.add(key)
+        cname = str(c.get("name") or cid).strip()[:60]
+        out.append({
+            "type": kind,
+            "raw_type": raw_type,
+            "id": cid,
+            "name": cname,
+            "genres": genres,
+            "supports_search": "search" in sup,
+            "supports_skip": "skip" in sup or not extras,
+        })
+    return out
+
+
 def stremio_manifest(url):
-    """Fetch and validate a Stremio addon's /manifest.json. Returns metadata dict or raises."""
+    """Fetch and validate a Stremio addon's /manifest.json. Supports stream, catalog, and meta addons."""
     base = stremio_base_url(url)
     m = get_json(base + "/manifest.json")
     if not isinstance(m, dict) or not m.get("id") or not m.get("name"):
         raise RuntimeError("Not a valid Stremio addon manifest")
-    caps = _manifest_stream_caps(m)
-    if caps is None:
+    stream_caps = _manifest_stream_caps(m)
+    meta_caps = _manifest_resource_caps(m, "meta")
+    cat_caps = _manifest_resource_caps(m, "catalog")
+    catalogs = _manifest_catalogs(m)
+    has_catalog = bool(catalogs) and (cat_caps is not None or bool(m.get("catalogs")))
+    if stream_caps is None and not has_catalog and meta_caps is None:
         offered = []
         for r in (m.get("resources") or []):
             rn = r if isinstance(r, str) else (r.get("name") if isinstance(r, dict) else "")
@@ -219,33 +294,106 @@ def stremio_manifest(url):
             if rn and rn not in offered:
                 offered.append(rn)
         if offered:
-            raise RuntimeError(f"Addon provides {', '.join(offered)} only (no streams)")
-        raise RuntimeError("Addon does not provide streams")
+            raise RuntimeError(f"Addon provides {', '.join(offered)} only (no streams or catalogs)")
+        raise RuntimeError("Addon does not provide streams or catalogs")
+    resources = []
+    if stream_caps is not None:
+        resources.append("stream")
+    if has_catalog:
+        resources.append("catalog")
+    if meta_caps is not None:
+        resources.append("meta")
+    types = []
+    for t in ((stream_caps or {}).get("types") or []) + [c["type"] for c in catalogs] + ((meta_caps or {}).get("types") or []):
+        if t and t not in types:
+            types.append(t)
     info = {
         "id": str(m["id"]),
         "name": str(m["name"]).strip()[:60],
         "version": str(m.get("version") or "").strip()[:30],
-        "types": caps["types"],
-        "id_prefixes": caps["id_prefixes"],
+        "resources": resources,
+        "types": types,
+        "id_prefixes": (stream_caps or {}).get("id_prefixes"),
+        "has_stream": stream_caps is not None,
+        "stream_caps": stream_caps,
+        "has_meta": meta_caps is not None,
+        "meta_caps": meta_caps,
+        "catalogs": catalogs if has_catalog else [],
     }
     with _manifest_lock:
-        _manifest_cache[base] = (time.time(), caps)
+        _manifest_cache[base] = (time.time(), info)
     return info
 
 
-def _addon_caps(base):
+def stremio_addon_info(url):
+    """Return cached full manifest info for an addon URL, or None if unreachable/invalid."""
+    try:
+        base = stremio_base_url(url)
+    except ValueError:
+        return None
     now = time.time()
     with _manifest_lock:
         hit = _manifest_cache.get(base)
         if hit and now - hit[0] < MANIFEST_TTL:
             return hit[1]
     try:
-        info = stremio_manifest(base)
-        return {"types": info["types"], "id_prefixes": info["id_prefixes"]}
+        return stremio_manifest(base)
     except Exception:
         with _manifest_lock:
             _manifest_cache[base] = (now - MANIFEST_TTL + 60, None)  # brief negative cache
         return None
+
+
+def _addon_caps(base):
+    info = stremio_addon_info(base)
+    if not info:
+        return None
+    return info.get("stream_caps")
+
+
+def stremio_catalogs(addons):
+    """Collect browsable catalog descriptors from enabled Stremio addons (no raw URLs exposed)."""
+    active = [a for a in (addons or []) if a.get("enabled", True) and a.get("url")]
+    if not active:
+        return []
+    infos = {}
+    with ThreadPoolExecutor(min(6, len(active))) as ex:
+        futs = {ex.submit(stremio_addon_info, a["url"]): a["id"] for a in active}
+        for f in as_completed(futs):
+            aid = futs[f]
+            try:
+                infos[aid] = f.result()
+            except Exception:
+                infos[aid] = None
+    out = []
+    for a in active:
+        info = infos.get(a["id"])
+        if not info:
+            continue
+        aname = a.get("name") or info.get("name") or "Addon"
+        for c in info.get("catalogs") or []:
+            out.append({
+                "addon_id": a["id"],
+                "addon_name": aname,
+                "admin_only": bool(a.get("admin_only")),
+                "type": c["type"],
+                "raw_type": c["raw_type"],
+                "id": c["id"],
+                "name": c["name"],
+                "genres": c["genres"],
+                "supports_search": c["supports_search"],
+                "supports_skip": c["supports_skip"],
+            })
+    return out
+
+
+def filter_addons(settings, allow_admin=True):
+    """Return a copy of settings with admin_only addons removed when allow_admin is False."""
+    if allow_admin or not isinstance(settings, dict):
+        return settings
+    out = dict(settings)
+    out["addons"] = [a for a in (settings.get("addons") or []) if not a.get("admin_only")]
+    return out
 
 
 def parse_stremio_streams(payload, label):
@@ -316,7 +464,10 @@ def stremio_provider(entry):
     def id_search(kind, mid, season, episode):
         if not mid:
             return None
-        caps = _addon_caps(base)
+        info = stremio_addon_info(base)
+        if info is not None and not info.get("has_stream"):
+            return None
+        caps = info.get("stream_caps") if info else None
         types = caps["types"] if caps and caps.get("types") else None
         prefixes = caps["id_prefixes"] if caps else None
         if prefixes and not any(mid.startswith(p) for p in prefixes):
