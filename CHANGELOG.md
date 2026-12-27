@@ -3,6 +3,25 @@
 All notable changes to Reelpeer. Versions follow [Semantic Versioning](https://semver.org/):
 MAJOR for breaking changes, MINOR for new features, PATCH for fixes.
 
+## [1.3.0] - 2026-12-27
+
+### Added
+- **Stremio-compatible stream addons:** configure any Stremio-protocol stream addon URL
+  (`manifest.json`, `stremio://`, or `/configure`) in **Settings → Sources** alongside Torznab
+  feeds and local plugins, with a **Test** button (reporting exact offered resources when an addon
+  provides catalogs or subtitles only) and server-side secret URL masking (`url_set` + `url_masked`).
+- Routes movies, TV episodes (`tt…:S:E`), and Kitsu anime by ID prefix/capabilities, parses
+  `infoHash`/`magnet:`, `fileIdx`, `behaviorHints.filename`/`videoSize`, seeds, size, flags, and
+  trackers, merges results by infohash, and returns a clear Search-tab hint (`IdOnlySources`) when
+  only ID-based addons are enabled.
+
+### Fixed
+- Fixed **Save settings** (and profile age-limit updates) clearing the active Settings pane along
+  with cached Home/Browse panes (`clearPanes("sub")`).
+- Fixed Settings source subheadings using an undefined `--text` CSS variable instead of `--ink`.
+- Fixed infohash merging dropping `file_idx: 0` when a secondary source supplies the first file
+  index of a multi-file torrent.
+
 ## [1.2.0] - 2026-12-27
 
 ### Added
