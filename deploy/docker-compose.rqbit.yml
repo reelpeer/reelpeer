@@ -1,5 +1,5 @@
 # Optional: disk-backed stack using rqbit instead of TorrServer's RAM ring buffer.
-#   docker compose -f deploy/docker-compose.rqbit.yml up -d --build
+#   docker compose -f deploy/docker-compose.rqbit.yml up -d
 # Format 2.4 so legacy docker-compose 1.x reads it too.
 version: "2.4"
 
@@ -23,12 +23,7 @@ services:
       - "${TORRENT_PORT:-4240}:4240/udp"
 
   reelpeer:
-    build:
-      context: ..
-      args:
-        WITH_FFMPEG: ${WITH_FFMPEG:-1}
-        VERSION: ${VERSION:-dev}
-    image: reelpeer:local
+    image: ghcr.io/reelpeer/reelpeer:${REELPEER_TAG:-latest}
     restart: unless-stopped
     depends_on:
       - rqbit

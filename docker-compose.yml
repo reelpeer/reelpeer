@@ -1,7 +1,9 @@
 # Reelpeer + TorrServer (in-memory ring-buffer torrent streaming, no video files saved to disk).
-#   docker compose up -d --build        then open http://<server-ip>:8772
-# For disk-backed downloads with rqbit instead, use: docker compose -f deploy/docker-compose.rqbit.yml up -d --build
-# Settings: copy .env.example to .env and adjust.
+# Uses prebuilt multi-arch images (amd64, arm64, arm/v7) — no git clone or local build required:
+#   docker compose up -d        then open http://<server-ip>:8772
+# Small ARM boards (no ffmpeg, ~75 MB image): set REELPEER_TAG=lite in .env (or combine with deploy/docker-compose.limits.yml).
+# Build from source instead: docker compose -f docker-compose.yml -f deploy/docker-compose.build.yml up -d --build
+# Disk-backed downloads (rqbit): docker compose -f deploy/docker-compose.rqbit.yml up -d
 # Format 2.4 so legacy docker-compose 1.x (e.g. on small ARM boards) reads it too; the project
 # name comes from COMPOSE_PROJECT_NAME in .env or `-p reelpeer`.
 version: "2.4"
@@ -23,12 +25,7 @@ services:
       - "${TORRENT_PORT:-4240}:4240/udp"
 
   reelpeer:
-    build:
-      context: .
-      args:
-        WITH_FFMPEG: ${WITH_FFMPEG:-1}
-        VERSION: ${VERSION:-dev}
-    image: reelpeer:local
+    image: ghcr.io/reelpeer/reelpeer:${REELPEER_TAG:-latest}
     restart: unless-stopped
     depends_on:
       - torrserver

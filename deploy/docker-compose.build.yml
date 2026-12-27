@@ -1,0 +1,13 @@
+# Optional: build the Reelpeer image locally from source instead of pulling from GHCR.
+#   docker compose -f docker-compose.yml -f deploy/docker-compose.build.yml up -d --build
+# Format 2.4 so legacy docker-compose 1.x reads it too.
+version: "2.4"
+
+services:
+  reelpeer:
+    build:
+      context: .
+      args:
+        WITH_FFMPEG: ${WITH_FFMPEG:-1}
+        VERSION: ${VERSION:-dev}
+    image: reelpeer:local

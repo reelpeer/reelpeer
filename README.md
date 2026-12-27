@@ -115,13 +115,15 @@ material may be illegal where you live. Consider running the engine behind a VPN
 
 ## Run with Docker (recommended)
 
-Two containers: `reelpeer` (this app, Alpine + Python, ~290 MB with ffmpeg, ~75 MB without) and the
-official `ghcr.io/yourok/torrserver` engine (RAM ring-buffer streaming, no video files saved to
-disk). Works on amd64, arm64 and 32-bit ARM.
+Two prebuilt multi-arch containers (`linux/amd64`, `linux/arm64`, `linux/arm/v7`):
+- `ghcr.io/reelpeer/reelpeer:latest` — Alpine + Python + FFmpeg (~260 MB; use `:lite` for ~75 MB without FFmpeg)
+- `ghcr.io/yourok/torrserver:MatriX.153` — RAM ring-buffer streaming engine (no video files saved to disk)
+
+You don't even need to clone the repo — grab [docker-compose.yml](docker-compose.yml) and start it:
 
 ```bash
-cp .env.example .env          # optional: ports, RAM cache size, ffmpeg on/off
-docker compose up -d --build
+curl -O https://raw.githubusercontent.com/reelpeer/reelpeer/main/docker-compose.yml
+docker compose up -d
 ```
 
 Open `http://<server-ip>:8772`, go to **Settings → Sources → Add Torznab feed**, and paste a feed
@@ -132,10 +134,10 @@ Only tiny metadata/state lives in named volumes (`torrserver-config` and `data`)
 in TorrServer's RAM cache. Only the web port and the torrent port (`TORRENT_PORT`, TCP+UDP) are
 published; the engine API stays inside the compose network.
 
-- Small ARM boards: enable `deploy/docker-compose.limits.yml` via `.env` (64 MB cache, 2000 KB/s cap, 40 peers).
-- Optional disk-backed engine (`ikatson/rqbit`): `docker compose -f deploy/docker-compose.rqbit.yml up -d --build`.
-- No ffmpeg: `WITH_FFMPEG=0` (MKV then opens in VLC).
-- Logs: `docker compose logs -f`.
+- **Small ARM boards (no FFmpeg):** set `REELPEER_TAG=lite` in `.env` (MKV plays in Android/TV or VLC) and enable `deploy/docker-compose.limits.yml` (64 MB cache, 2000 KB/s cap, 40 peers).
+- **Optional disk-backed engine (`ikatson/rqbit`):** `docker compose -f deploy/docker-compose.rqbit.yml up -d`.
+- **Build from source instead of pulling GHCR:** `docker compose -f docker-compose.yml -f deploy/docker-compose.build.yml up -d --build` (set `WITH_FFMPEG=0` for lite).
+- **Logs:** `docker compose logs -f`.
 
 ## Install without Docker (systemd user services)
 
@@ -205,7 +207,7 @@ file inside a multi-file torrent), `exact` (found by id) and `mp4` (plays in the
 | `web/` | single-page UI (`index.html`) and app icons |
 | `tests/` | unit tests: `python -m unittest discover -s tests` (no network needed) |
 | `Dockerfile`, `docker-compose.yml`, `.env.example` | default TorrServer container stack |
-| `deploy/` | optional compose presets (`limits`, `rqbit`), `systemd/` units, and `release.sh` |
+| `deploy/` | optional compose presets (`limits`, `build`, `rqbit`), `systemd/` units, and `release.sh` |
 | `scripts/` | `screenshots.py` (automated demo-mode README screenshot generator) |
 | `docs/screenshots/` | README screenshots |
 | `VERSION`, `CHANGELOG.md`, `TODO.md` | version, release notes, roadmap |

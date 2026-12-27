@@ -4,10 +4,13 @@ FROM python:3.12-alpine
 ARG VERSION=dev
 LABEL org.opencontainers.image.title="Reelpeer" \
       org.opencontainers.image.description="Self-hosted web app to browse, search and stream torrents" \
+      org.opencontainers.image.url="https://github.com/reelpeer/reelpeer" \
+      org.opencontainers.image.source="https://github.com/reelpeer/reelpeer" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.licenses="AGPL-3.0-only"
 
-# ffmpeg/ffprobe: MKV -> HLS for Safari (optional; --build-arg WITH_FFMPEG=0 gives a ~75 MB image instead of ~260 MB)
+# ffmpeg/ffprobe: desktop fMP4 audio remux, embedded subtitle extraction, and Safari MKV -> HLS
+# (--build-arg WITH_FFMPEG=0 gives a ~75 MB lite image instead of ~260 MB)
 ARG WITH_FFMPEG=1
 RUN if [ "$WITH_FFMPEG" = "1" ]; then \
       apk add --no-cache ffmpeg; \

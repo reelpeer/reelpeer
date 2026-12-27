@@ -1,0 +1,127 @@
+name: Docker Publish (GHCR)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version tag to publish (e.g. 1.0.0; leave empty to use VERSION file)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: reelpeer/reelpeer
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run tests
+        run: |
+          python -m py_compile reelpeer/*.py tests/*.py
+          python -m unittest discover -s tests -v
+
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: default
+            with_ffmpeg: "1"
+            suffix: ""
+            latest_tag: "latest"
+          - variant: lite
+            with_ffmpeg: "0"
+            suffix: "-lite"
+            latest_tag: "lite"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve version and tags
+        id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            VER="${GITHUB_REF_NAME#v}"
+          elif [ -n "${{ github.event.inputs.version }}" ]; then
+            VER="${{ github.event.inputs.version }}"
+            VER="${VER#v}"
+          else
+            VER="$(tr -d '[:space:]' < VERSION)"
+          fi
+
+          if ! [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid semver version: $VER" >&2
+            exit 1
+          fi
+
+          MAJOR="${VER%%.*}"
+          MINOR="${VER%.*}"
+          SUFFIX="${{ matrix.suffix }}"
+          IMAGE="${REGISTRY}/${IMAGE_NAME}"
+          CREATED="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          {
+            echo "tags<<EOF"
+            echo "${IMAGE}:${VER}${SUFFIX}"
+            echo "${IMAGE}:${MINOR}${SUFFIX}"
+            echo "${IMAGE}:${MAJOR}${SUFFIX}"
+            echo "${IMAGE}:${{ matrix.latest_tag }}"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+          {
+            echo "labels<<EOF"
+            echo "org.opencontainers.image.title=Reelpeer"
+            echo "org.opencontainers.image.description=Self-hosted web app to browse, search and stream torrents"
+            echo "org.opencontainers.image.url=https://github.com/reelpeer/reelpeer"
+            echo "org.opencontainers.image.source=https://github.com/reelpeer/reelpeer"
+            echo "org.opencontainers.image.version=${VER}"
+            echo "org.opencontainers.image.revision=${GITHUB_SHA}"
+            echo "org.opencontainers.image.created=${CREATED}"
+            echo "org.opencontainers.image.licenses=AGPL-3.0-only"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push (${{ matrix.variant }})
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64,linux/arm/v7
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            WITH_FFMPEG=${{ matrix.with_ffmpeg }}
+            VERSION=${{ steps.meta.outputs.version }}
+          cache-from: type=gha,scope=reelpeer-${{ matrix.variant }}
+          cache-to: type=gha,mode=max,scope=reelpeer-${{ matrix.variant }}
