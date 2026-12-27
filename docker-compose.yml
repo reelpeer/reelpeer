@@ -11,6 +11,7 @@ version: "2.4"
 services:
   torrserver:
     image: ghcr.io/yourok/torrserver:MatriX.153
+    container_name: ${CONTAINER_PREFIX:-reelpeer}-torrserver
     restart: unless-stopped
     # API on :8090 inside the compose network only (not published); torrent traffic on 4240.
     environment:
@@ -26,6 +27,7 @@ services:
 
   reelpeer:
     image: ghcr.io/reelpeer/reelpeer:${REELPEER_TAG:-latest}
+    container_name: ${CONTAINER_PREFIX:-reelpeer}
     restart: unless-stopped
     depends_on:
       - torrserver

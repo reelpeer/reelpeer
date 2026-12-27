@@ -6,6 +6,7 @@ version: "2.4"
 services:
   rqbit:
     image: ikatson/rqbit:9.1.0
+    container_name: ${CONTAINER_PREFIX:-reelpeer}-rqbit
     restart: unless-stopped
     # API on 0.0.0.0:3030 inside the compose network only (not published); torrent traffic on 4240.
     command:
@@ -24,6 +25,7 @@ services:
 
   reelpeer:
     image: ghcr.io/reelpeer/reelpeer:${REELPEER_TAG:-latest}
+    container_name: ${CONTAINER_PREFIX:-reelpeer}
     restart: unless-stopped
     depends_on:
       - rqbit
