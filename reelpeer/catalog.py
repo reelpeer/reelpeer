@@ -25,7 +25,70 @@ CATS = ("top", "imdbRating", "year")
 IMDB_RE = re.compile(r"^tt\d{5,10}$")
 TMDB_RE = re.compile(r"^tmdb:\d{1,10}$")
 ID_RE = re.compile(r"^(?:tt\d{5,10}|tmdb:\d{1,10})$")
+COUNTRY_RE = re.compile(r"^[A-Z]{2}$")
+LANG_RE = re.compile(r"^[a-z]{2}$")
+
+COUNTRIES = (
+    ("AU", "Australia"),
+    ("BR", "Brazil"),
+    ("CA", "Canada"),
+    ("CN", "China"),
+    ("FR", "France"),
+    ("DE", "Germany"),
+    ("HK", "Hong Kong"),
+    ("IN", "India"),
+    ("ID", "Indonesia"),
+    ("IT", "Italy"),
+    ("JP", "Japan"),
+    ("MX", "Mexico"),
+    ("PH", "Philippines"),
+    ("KR", "South Korea"),
+    ("ES", "Spain"),
+    ("TW", "Taiwan"),
+    ("TH", "Thailand"),
+    ("TR", "Turkey"),
+    ("GB", "United Kingdom"),
+    ("US", "United States"),
+)
+
+LANGUAGES = (
+    ("zh", "Chinese"),
+    ("en", "English"),
+    ("fr", "French"),
+    ("de", "German"),
+    ("hi", "Hindi"),
+    ("id", "Indonesian"),
+    ("it", "Italian"),
+    ("ja", "Japanese"),
+    ("ko", "Korean"),
+    ("pt", "Portuguese"),
+    ("es", "Spanish"),
+    ("tl", "Tagalog / Filipino"),
+    ("ta", "Tamil"),
+    ("te", "Telugu"),
+    ("th", "Thai"),
+    ("tr", "Turkish"),
+)
+
 _cache, _lock = {}, threading.Lock()
+
+
+def normalize_country(val):
+    s = str(val or "").strip().upper()
+    if not s or s == "ALL":
+        return ""
+    if not COUNTRY_RE.match(s):
+        raise ValueError("Country must be a 2-letter ISO code (e.g. PH, US, JP)")
+    return s
+
+
+def normalize_language(val):
+    s = str(val or "").strip().lower()
+    if not s or s == "all":
+        return ""
+    if not LANG_RE.match(s):
+        raise ValueError("Language must be a 2-letter ISO code (e.g. tl, en, ko)")
+    return s
 
 KIDS_CERTS = {"G", "TV-Y", "TV-Y7", "TV-Y7-FV", "TV-G", "PG", "TV-PG", "U", "ALL"}
 TEEN_CERTS = KIDS_CERTS | {"PG-13", "TV-14", "12", "12A", "13+", "14", "14A"}
@@ -191,19 +254,26 @@ def _tmdb_cert_tv(doc):
     return ""
 
 
-def _tmdb_catalog(kind, key, cat="top", genre="", skip=0, search="", max_maturity="all"):
+def _tmdb_catalog(kind, key, cat="top", genre="", skip=0, search="", max_maturity="all", country="", language=""):
     mt = "tv" if kind == "series" else "movie"
     glist = _tmdb_genres(kind, key)
     gmap = dict(glist)
     g_by_name = {name.lower(): gid for gid, name in glist}
     page = max(1, int(skip // 20) + 1)
+    country = normalize_country(country)
+    language = normalize_language(language)
     if search:
         d = _tmdb_get(f"/search/{mt}", key, {"query": search, "page": page, "include_adult": "false"})
     else:
         params = {"page": page, "include_adult": "false", "language": "en-US"}
+        if country:
+            params["with_origin_country"] = country
+        if language:
+            params["with_original_language"] = language
         if cat == "imdbRating":
             params["sort_by"] = "vote_average.desc"
-            params["vote_count.gte"] = "300"
+            # Regional / non-English titles have fewer TMDB votes than global blockbusters.
+            params["vote_count.gte"] = "25" if (country or language) else "300"
         elif cat == "year":
             yr = genre or time.strftime("%Y")
             params["sort_by"] = "popularity.desc"
@@ -396,14 +466,17 @@ def anime_meta(mid):
             "animeType": m.get("animeType") or "", "seasons": [{"season": 1, "episodes": eps}] if eps else []}
 
 
-def catalog(kind, cat="top", genre="", skip=0, search="", tmdb=None, max_maturity="all"):
+def catalog(kind, cat="top", genre="", skip=0, search="", tmdb=None, max_maturity="all", country=None, language=None):
     if kind == "anime":
         items = anime_catalog(cat, genre, skip, search)
         return [it for it in items if maturity_allowed("", max_maturity, it.get("genres"))] if max_maturity != "all" else items
     if kind not in TYPES:
         raise ValueError("type must be movie or series")
     if _tmdb_active(tmdb):
-        return _tmdb_catalog(kind, tmdb["apikey"], cat, genre, skip, search, max_maturity=max_maturity)
+        eff_country = (tmdb or {}).get("country", "") if country is None else country
+        eff_lang = (tmdb or {}).get("language", "") if language is None else language
+        return _tmdb_catalog(kind, tmdb["apikey"], cat, genre, skip, search, max_maturity=max_maturity,
+                             country=eff_country, language=eff_lang)
     if search:
         path = f"/catalog/{kind}/top/search={urllib.parse.quote(search)}.json"
     else:

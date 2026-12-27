@@ -45,7 +45,7 @@ HASH_RE = re.compile(r"^[0-9a-f]{40}$")
 human = sources.human
 PREBUFFER_HEAD = 12 * 1024 * 1024   # first 12 MB of the file
 PREBUFFER_TAIL = 2 * 1024 * 1024    # and the last 2 MB (MP4 index often lives at the end)
-FEATURES = ["streams", "settings", "progress", "watchlist", "prebuffer", "users", "upnext", "hls_seek", "live_search", "files", "tmdb", "prefs_per_user", "pin", "maturity", "tracks", "avatars", "stremio_addons"]
+FEATURES = ["streams", "settings", "progress", "watchlist", "prebuffer", "users", "upnext", "hls_seek", "live_search", "files", "tmdb", "prefs_per_user", "pin", "maturity", "tracks", "avatars", "stremio_addons", "catalog_filters"]
 COOKIE = "rp_user"          # active profile cookie ('u-xxxx' or 'u-xxxx.<pin_ver>' when PIN-locked)
 
 
@@ -702,8 +702,19 @@ class Handler(BaseHTTPRequestHandler):
             with open(os.path.join(HERE, u.path[1:]), "rb") as f:
                 return self.send(200, f.read(), "image/svg+xml" if u.path.endswith(".svg") else "image/png")
         if u.path == "/api/config":
-            return self.send(200, {"name": "Reelpeer", "version": VERSION, "key": "sb", "accent": "#2f9bff",
-                                   "features": FEATURES, "engine": ENG.name, "engine_mode": ENG.mode, "note": ""})
+            tm = _tmdb()
+            return self.send(200, {
+                "name": "Reelpeer", "version": VERSION, "key": "sb", "accent": "#2f9bff",
+                "features": FEATURES, "engine": ENG.name, "engine_mode": ENG.mode, "note": "",
+                "catalog": {
+                    "provider": "tmdb" if catalog._tmdb_active(tm) else "cinemeta",
+                    "tmdb_active": catalog._tmdb_active(tm),
+                    "country": tm.get("country", ""),
+                    "language": tm.get("language", ""),
+                    "countries": [{"code": c, "name": n} for c, n in catalog.COUNTRIES],
+                    "languages": [{"code": c, "name": n} for c, n in catalog.LANGUAGES],
+                },
+            })
         if u.path == "/api/search":
             q = g("q").strip()
             if not q:
@@ -752,9 +763,12 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/options":
             return self.guard(lambda: catalog.options(tmdb=_tmdb(), max_maturity=_max_maturity(self.user())))
         if u.path == "/api/catalog":
+            country = g("country") if "country" in qs else None
+            language = g("language") if "language" in qs else None
             return self.guard(lambda: catalog.catalog(g("type", "movie"), g("cat", "top"), g("genre"),
                                                       int(g("skip", "0") or 0), g("search").strip(),
-                                                      tmdb=_tmdb(), max_maturity=_max_maturity(self.user())))
+                                                      tmdb=_tmdb(), max_maturity=_max_maturity(self.user()),
+                                                      country=country, language=language))
         if u.path == "/api/meta":
             return self.guard(lambda: meta_for(self.user(), g("type"), g("id")))
         if u.path == "/api/disk":

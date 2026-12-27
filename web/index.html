@@ -1073,14 +1073,20 @@ const CATS={top:"Popular",imdbRating:"Featured",year:"By year"};
 const ACATS={trending:"Trending",airing:"Airing now",popular:"Popular",rating:"Top rated"};
 const catsOf=t=>t==="anime"?ACATS:CATS;
 const typeLabel=t=>t==="series"?"TV shows":t==="anime"?"Anime":"Movies";
+const tmdbActive=()=>!!(cfg.catalog&&cfg.catalog.tmdb_active);
+const browseRegion=t=>{const saved=store.get("breg-"+t,null);
+  return saved&&typeof saved==="object"?{country:saved.country||"",language:saved.language||""}:
+    {country:(cfg.catalog&&cfg.catalog.country)||"",language:(cfg.catalog&&cfg.catalog.language)||""}};
 const viewBrowse=async(type,cat,genre)=>{const isS=cat==="search",C=catsOf(type);if(!isS)cat=C[cat]?cat:Object.keys(C)[0];const label=typeLabel(type);
-  const pane=getPane(type),routeKey=isS?`browse/${type}/search/${genre||""}`:`browse/${type}/${cat}/${genre||""}`;
+  const useReg=!isS&&type!=="anime"&&tmdbActive();
+  const reg=useReg?browseRegion(type):{country:"",language:""};
+  const pane=getPane(type),routeKey=isS?`browse/${type}/search/${genre||""}`:`browse/${type}/${cat}/${genre||""}|${reg.country}|${reg.language}`;
   if(pane.route===routeKey&&pane.el.children.length){
     if(pane.restyle&&pane.style!==viewStyle())pane.restyle(viewStyle());
     showPane(type,explicitNav&&activePane===type?0:pane.scrollY);return}
   if(pane.io){pane.io.disconnect();pane.io=null}
   const wrap=el("div");
-  // per-type title search (Cinemeta); typing searches after a short pause, route #browse/<type>/search/<q>
+  // per-type title search (Cinemeta/TMDB); typing searches after a short pause, route #browse/<type>/search/<q>
   const sf=el("form","bsearch"),fld=el("div","field"),inp=el("input");sf.setAttribute("role","search");
   Object.assign(inp,{type:"search",placeholder:`Search ${label.toLowerCase()}`,autocomplete:"off",enterKeyHint:"search"});
   inp.setAttribute("autocapitalize","off");inp.setAttribute("aria-label","Search "+label);
@@ -1088,7 +1094,19 @@ const viewBrowse=async(type,cat,genre)=>{const isS=cat==="search",C=catsOf(type)
   fld.append(inp,x);sf.append(fld);
   const f=el("div","filters");
   Object.entries(C).forEach(([k,l])=>f.append(btn(l,"chip"+(!isS&&k===cat?" on":""),()=>go(`#browse/${type}/${k}`))));
-  const sel=el("select");sel.setAttribute("aria-label",cat==="year"?"Year":"Genre");sel.hidden=true;if(!isS)f.append(sel);const vsSlot=el("span");vsSlot.style.cssText="margin-left:auto;display:inline-flex";f.append(vsSlot);
+  const sel=el("select");sel.setAttribute("aria-label",cat==="year"?"Year":"Genre");sel.hidden=true;if(!isS)f.append(sel);
+  let cSel=null,lSel=null;
+  if(useReg){
+    cSel=el("select");cSel.setAttribute("aria-label","Country");
+    const c0=el("option",null,"All countries");c0.value="";cSel.append(c0);
+    (cfg.catalog.countries||[]).forEach(x=>{const o=el("option",null,x.name);o.value=x.code;o.selected=x.code===reg.country;cSel.append(o)});
+    lSel=el("select");lSel.setAttribute("aria-label","Language");
+    const l0=el("option",null,"All languages");l0.value="";lSel.append(l0);
+    (cfg.catalog.languages||[]).forEach(x=>{const o=el("option",null,x.name);o.value=x.code;o.selected=x.code===reg.language;lSel.append(o)});
+    const onReg=()=>{store.set("breg-"+type,{country:cSel.value,language:lSel.value});viewBrowse(type,cat,genre)};
+    cSel.onchange=onReg;lSel.onchange=onReg;
+    f.append(cSel,lSel)}
+  const vsSlot=el("span");vsSlot.style.cssText="margin-left:auto;display:inline-flex";f.append(vsSlot);
   const h=el("h2"),cnt=el("span");h.append(el("b",null,""),cnt);let style=viewStyle();const grid=el("div","grid "+style);
   const vs=el("div","views");vs.setAttribute("role","group");vs.setAttribute("aria-label","Thumbnail style");
   const shown=[];const restyle=v=>{style=v;pane.style=v;store.set("view",v);grid.className="grid "+v;vs.querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.v===v));
@@ -1107,7 +1125,7 @@ const viewBrowse=async(type,cat,genre)=>{const isS=cat==="search",C=catsOf(type)
     try{const got=await catGet(url);if(my!==seq)return;paintSearch(q,got)}
     catch(e){if(my===seq)grid.replaceChildren(el("div","empty",e.message))}};
   const commit=q=>{const h2=`#browse/${type}/search/${encodeURIComponent(q)}`;try{history.replaceState(null,"",h2)}catch{}
-    pane.route=`browse/${type}/search/${q}`;f.querySelectorAll(".chip.on").forEach(c=>c.classList.remove("on"));sel.remove();runSearch(q)};
+    pane.route=`browse/${type}/search/${q}`;f.querySelectorAll(".chip.on").forEach(c=>c.classList.remove("on"));sel.remove();if(cSel)cSel.remove();if(lSel)lSel.remove();runSearch(q)};
   let deb;
   const resetBrowseSearch=()=>{clearTimeout(deb);inp.value="";fld.classList.remove("has")};
   pane.resetSearch=resetBrowseSearch;
@@ -1123,14 +1141,18 @@ const viewBrowse=async(type,cat,genre)=>{const isS=cat==="search",C=catsOf(type)
       pane.el.replaceChildren(wrap);showPane(type,0);await runSearch(q)}
     else go(store.get("lastCat-"+type,`#browse/${type}`));return}
   store.set("lastCat-"+type,location.hash);
+  const regTag=()=>{if(!useReg)return "";
+    const cn=reg.country?((cfg.catalog.countries||[]).find(x=>x.code===reg.country)||{}).name||reg.country:"";
+    const ln=reg.language?((cfg.catalog.languages||[]).find(x=>x.code===reg.language)||{}).name||reg.language:"";
+    const parts=[cn,ln].filter(Boolean);return parts.length?" · "+parts.join(" · "):""};
   const fillOpts=()=>{const list=((opts||{})[type]||{})[cat]||[];
     if(cat==="year"&&!genre)genre=list[0]||String(new Date().getFullYear());
     sel.replaceChildren();const o0=el("option",null,cat==="year"?"Year":"All genres");o0.value="";if(cat!=="year")sel.append(o0);
     list.forEach(g=>{const o=el("option",null,g);o.value=g;o.selected=g===genre;sel.append(o)});
     if(list.length)sel.hidden=false;else sel.remove();
     sel.onchange=()=>go(`#browse/${type}/${cat}`+(sel.value?"/"+encodeURIComponent(sel.value):""));
-    h.firstChild.textContent=`${genre?genre+" ":""}${label}${cat==="year"?"":" · "+C[cat]}`};
-  const catUrl=sk=>`/api/catalog?type=${type}&cat=${cat}&genre=${encodeURIComponent(genre||"")}`+(sk?`&skip=${sk}`:"");
+    h.firstChild.textContent=`${genre?genre+" ":""}${label}${cat==="year"?"":" · "+C[cat]}${regTag()}`};
+  const catUrl=sk=>`/api/catalog?type=${type}&cat=${cat}&genre=${encodeURIComponent(genre||"")}`+(useReg?`&country=${encodeURIComponent(reg.country)}&language=${encodeURIComponent(reg.language)}`:"")+(sk?`&skip=${sk}`:"");
   let skip=0,items=[];
   const appendGot=got=>{const base=items.length;if(!skip){grid.replaceChildren();shown.length=0}
     const seen=new Set(items.map(i=>i.id));const fresh=got.filter(i=>!seen.has(i.id));items.push(...fresh);shown.push(...fresh);
@@ -1144,7 +1166,7 @@ const viewBrowse=async(type,cat,genre)=>{const isS=cat==="search",C=catsOf(type)
   more.onclick=load;
   if(opts)fillOpts();
   const cached0=(opts||cat!=="year")?catPeek(catUrl(0)):null;
-  if(cached0){h.firstChild.textContent=`${genre?genre+" ":""}${label}${cat==="year"?"":" · "+C[cat]}`;appendGot(cached0);pane.el.replaceChildren(wrap);showPane(type,0)}
+  if(cached0){h.firstChild.textContent=`${genre?genre+" ":""}${label}${cat==="year"?"":" · "+C[cat]}${regTag()}`;appendGot(cached0);pane.el.replaceChildren(wrap);showPane(type,0)}
   else{grid.append(...posterSkeletons(12));pane.el.replaceChildren(wrap);showPane(type,0)}
   if(!opts){try{opts=await api("/api/options")}catch(e){toast(e.message,true)}if(!wrap.isConnected)return;fillOpts()}
   if(!cached0)await load();
@@ -1566,8 +1588,8 @@ const viewSettings=async()=>{const pane=getPane("sub"),wrap=el("div","setwrap");
     btn("+ Add Torznab feed","ghost",()=>{S.torznab.push({name:"",url:"",enabled:true});drawTz()}))};
   S.torznab=S.torznab||[];drawTz();
   (settings.providers||[]).filter(p=>p.origin==="plugin").forEach(p=>so.append(row(p.label+" (local plugin)",chk("s-src-"+p.id,S.sources[p.id]!==false,v=>S.sources[p.id]=v))));
-  const tm=sec("Catalogue (TMDB)","Optional: use your own free TMDB API key (v3 key or v4 token) instead of Cinemeta for movies, TV shows, and age ratings. Stored on the server only.");
-  S.tmdb=S.tmdb||{enabled:false};
+  const tm=sec("Catalogue (TMDB)","Optional: use your own free TMDB API key (v3 key or v4 token) instead of Cinemeta for movies, TV shows, country/language filters, and age ratings. Stored on the server only.");
+  S.tmdb=S.tmdb||{enabled:false,country:"",language:""};
   const tk=el("input");tk.type="password";tk.id="s-tmdb-k";tk.value="";tk.autocomplete="off";tk.placeholder=S.tmdb.apikey_set?"API key saved (leave empty to keep)":"TMDB API key or Read Access Token";
   tk.oninput=()=>{S.tmdb.apikey=tk.value.trim();S.tmdb.clear_key=false};
   const tres=el("p",null,"");
@@ -1575,12 +1597,19 @@ const viewSettings=async()=>{const pane=getPane("sub"),wrap=el("div","setwrap");
     try{const r=await api("/api/tmdb/test",{apikey:S.tmdb.apikey||""});tres.textContent="✓ Works: "+(r.title||"TMDB")}catch(e){tres.textContent="✗ "+e.message}ttest.disabled=false});
   const tbtns=el("div","btns");tbtns.style.justifyContent="flex-start";tbtns.append(ttest);
   if(S.tmdb.apikey_set)tbtns.append(btn("Clear key","ghost",()=>{S.tmdb.clear_key=true;S.tmdb.apikey="";S.tmdb.enabled=false;tk.value="";tk.placeholder="Key will be cleared on save";tres.textContent="Key marked for removal"}));
-  tm.append(row("Use TMDB for Movies & TV",chk("s-tmdb-e",!!S.tmdb.enabled,v=>S.tmdb.enabled=v)),row("TMDB API key",tk,true),tbtns,tres);
+  const cOpts=[["","All countries"],...((cfg.catalog&&cfg.catalog.countries)||[]).map(x=>[x.code,x.name])];
+  const lOpts=[["","All languages"],...((cfg.catalog&&cfg.catalog.languages)||[]).map(x=>[x.code,x.name])];
+  tm.append(
+    row("Use TMDB for Movies & TV",chk("s-tmdb-e",!!S.tmdb.enabled,v=>S.tmdb.enabled=v)),
+    row("TMDB API key",tk,true),
+    row("Default country (Browse)",sel("s-tmdb-c",S.tmdb.country||"",cOpts,v=>S.tmdb.country=v)),
+    row("Default language (Browse)",sel("s-tmdb-l",S.tmdb.language||"",lOpts,v=>S.tmdb.language=v)),
+    tbtns,tres);
   const cl=sec(isMem()?"Streaming cache":"Storage",isMem()?"Videos stream from RAM without saving files to disk. Idle streams are cleared automatically.":"Downloads are deleted automatically when you stop using them, so they don't fill your disk.");
   cl.append(row(isMem()?"Auto-clear idle streams":"Auto-delete unused downloads",chk("s-ce",S.cleanup.enabled,v=>S.cleanup.enabled=v)),
     row(isMem()?"Clear after not streamed for":"Delete after not streamed for",sel("s-ci",S.cleanup.idle_hours,[[1,"1 hour"],[3,"3 hours"],[6,"6 hours"],[12,"12 hours"],[24,"1 day"],[72,"3 days"],[168,"1 week"]],v=>S.cleanup.idle_hours=parseFloat(v))));
   if(!isMem())cl.append(row("Keep downloads under (GB, 0 = no cap)",num("s-cg",S.cleanup.max_gb,"1",v=>S.cleanup.max_gb=v)));
-  const save=btn("Save settings","big",async()=>{save.disabled=true;try{settings=await api("/api/settings",S);S.torznab=JSON.parse(JSON.stringify(settings.torznab||[]));drawTz();if(drawAd){S.addons=JSON.parse(JSON.stringify(settings.addons||[]));drawAd()}opts=null;catCache.clear();clearPanes("sub");toast("Settings saved")}catch(e){toast(e.message,true)}save.disabled=false});
+  const save=btn("Save settings","big",async()=>{save.disabled=true;try{settings=await api("/api/settings",S);S.torznab=JSON.parse(JSON.stringify(settings.torznab||[]));drawTz();if(drawAd){S.addons=JSON.parse(JSON.stringify(settings.addons||[]));drawAd()}const freshCfg=await api("/api/config").catch(()=>null);if(freshCfg)cfg={...cfg,...freshCfg};["movie","series"].forEach(t=>{try{localStorage.removeItem(cfg.key+"-breg-"+t)}catch{}});opts=null;catCache.clear();clearPanes("sub");toast("Settings saved")}catch(e){toast(e.message,true)}save.disabled=false});
   save.style.width="100%";
   wrap.replaceChildren(...(has("users")?[await usersSection()]:[]),a,so,...(has("tmdb")?[tm]:[]),cl,save,ver)};
 

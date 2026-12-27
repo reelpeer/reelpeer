@@ -1024,5 +1024,80 @@ class StremioAddons(unittest.TestCase):
             sources.clear_cache()
 
 
+class CatalogRegionFilters(unittest.TestCase):
+    def test_country_and_language_validation(self):
+        self.assertEqual(catalog.normalize_country("ph"), "PH")
+        self.assertEqual(catalog.normalize_country(" all "), "")
+        self.assertEqual(catalog.normalize_country(""), "")
+        self.assertEqual(catalog.normalize_language("TL"), "tl")
+        self.assertEqual(catalog.normalize_language("all"), "")
+        self.assertEqual(catalog.normalize_language(None), "")
+        for bad in ("USA", "12", "p", "P!"):
+            with self.assertRaises(ValueError):
+                catalog.normalize_country(bad)
+        for bad in ("tgl", "12", "e", "e-"):
+            with self.assertRaises(ValueError):
+                catalog.normalize_language(bad)
+
+    def test_tmdb_discover_params_and_defaults(self):
+        calls = []
+        old_tmdb = catalog._tmdb_get
+
+        def fake_tmdb(path, key, params=None, ttl=1800):
+            calls.append((path, dict(params or {})))
+            if path.startswith("/genre/"):
+                return {"genres": [{"id": 18, "name": "Drama"}]}
+            return {"results": [{"id": 42, "title": "Regional Film", "release_date": "2024-05-01", "genre_ids": [18]}]}
+
+        catalog._tmdb_get = fake_tmdb
+        catalog.clear_cache()
+        try:
+            tmdb = {"enabled": True, "apikey": "testkey", "country": "PH", "language": "tl"}
+            # Default settings apply when country/language are omitted
+            items = catalog.catalog("movie", "top", tmdb=tmdb)
+            self.assertEqual(len(items), 1)
+            disc_path, disc_params = calls[-1]
+            self.assertEqual(disc_path, "/discover/movie")
+            self.assertEqual(disc_params["with_origin_country"], "PH")
+            self.assertEqual(disc_params["with_original_language"], "tl")
+
+            # Featured (imdbRating) relaxes vote_count.gte when regional filter is active
+            catalog.catalog("movie", "imdbRating", tmdb=tmdb)
+            self.assertEqual(calls[-1][1]["vote_count.gte"], "25")
+
+            # Explicit empty strings override defaults back to global browse
+            catalog.catalog("movie", "imdbRating", tmdb=tmdb, country="", language="")
+            self.assertNotIn("with_origin_country", calls[-1][1])
+            self.assertNotIn("with_original_language", calls[-1][1])
+            self.assertEqual(calls[-1][1]["vote_count.gte"], "300")
+
+            # Explicit per-request override works on series too
+            catalog.catalog("series", "top", tmdb=tmdb, country="KR", language="ko")
+            self.assertEqual(calls[-1][0], "/discover/tv")
+            self.assertEqual(calls[-1][1]["with_origin_country"], "KR")
+            self.assertEqual(calls[-1][1]["with_original_language"], "ko")
+
+            # Title search stays broad (does not drop results via discover-only filters)
+            catalog.catalog("movie", "top", search="Hello", tmdb=tmdb)
+            self.assertEqual(calls[-1][0], "/search/movie")
+            self.assertNotIn("with_origin_country", calls[-1][1])
+        finally:
+            catalog._tmdb_get = old_tmdb
+            catalog.clear_cache()
+
+    def test_tmdb_region_settings_persistence_and_validation(self):
+        saved = state.save_settings({"tmdb": {"enabled": True, "apikey": "secret-k", "country": "ph", "language": "TL"}})
+        self.assertEqual(saved["tmdb"]["country"], "PH")
+        self.assertEqual(saved["tmdb"]["language"], "tl")
+        self.assertTrue(saved["tmdb"]["apikey_set"])
+        self.assertNotIn("apikey", saved["tmdb"])
+        with self.assertRaises(ValueError):
+            state.save_settings({"tmdb": {"country": "INVALID"}})
+        with self.assertRaises(ValueError):
+            state.save_settings({"tmdb": {"language": "invalid"}})
+        # Clean up test settings
+        state.save_settings({"tmdb": {"enabled": False, "clear_key": True, "country": "", "language": ""}})
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -32,7 +32,7 @@ DEFAULTS = {
     "sources": {},                 # provider id -> enabled (plugin providers; default on)
     "torznab": [],                 # [{id, name, url, apikey, enabled}] user-supplied Torznab feeds
     "addons": [],                  # [{id, name, url, enabled}] user-supplied Stremio-compatible addon URLs
-    "tmdb": {"apikey": "", "enabled": False},  # optional TMDB key (server-side secret)
+    "tmdb": {"apikey": "", "enabled": False, "country": "", "language": ""},  # optional TMDB key (server-side secret)
     "cleanup": {
         "enabled": True,
         "idle_hours": 6,           # delete a torrent this long after it was last streamed
@@ -126,6 +126,8 @@ def settings(reveal=False):
               for a in d.get("addons") or []]
         tm = d.get("tmdb") or {}
         tmdb = {"enabled": bool(tm.get("enabled")),
+                "country": tm.get("country", ""),
+                "language": tm.get("language", ""),
                 **({"apikey": tm.get("apikey", "")} if reveal else {"apikey_set": bool(tm.get("apikey"))})}
         return {"prefs": copy.deepcopy(d["prefs"]), "sources": copy.deepcopy(d["sources"]),
                 "cleanup": copy.deepcopy(d["cleanup"]), "torznab": tz, "addons": ad, "tmdb": tmdb}
@@ -134,6 +136,8 @@ def settings(reveal=False):
 SOURCE_ID_RE = re.compile(r"^[a-z0-9][a-z0-9:_-]{0,40}$")
 URL_RE = re.compile(r"^https?://[^\s]{3,500}$")
 ADDON_URL_RE = re.compile(r"^https?://[^\s]{3,2000}$")
+COUNTRY_RE = re.compile(r"^[A-Z]{2}$")
+LANG_RE = re.compile(r"^[a-z]{2}$")
 
 
 def _clean_addons(new_list, old_list):
@@ -215,7 +219,7 @@ def save_settings(new):
         if "addons" in new:
             d["addons"] = _clean_addons(new.get("addons"), d.get("addons"))
         if isinstance(new.get("tmdb"), dict):
-            tm = d.setdefault("tmdb", {"apikey": "", "enabled": False})
+            tm = d.setdefault("tmdb", {"apikey": "", "enabled": False, "country": "", "language": ""})
             nt = new["tmdb"]
             if isinstance(nt.get("enabled"), bool):
                 tm["enabled"] = nt["enabled"]
@@ -223,6 +227,16 @@ def save_settings(new):
                 tm["apikey"] = ""
             elif isinstance(nt.get("apikey"), str) and nt["apikey"].strip():
                 tm["apikey"] = nt["apikey"].strip()[:400]
+            if "country" in nt:
+                cval = str(nt.get("country") or "").strip().upper()
+                if cval and not COUNTRY_RE.match(cval):
+                    raise ValueError("Country must be a 2-letter ISO code (e.g. PH, US, JP)")
+                tm["country"] = cval
+            if "language" in nt:
+                lval = str(nt.get("language") or "").strip().lower()
+                if lval and not LANG_RE.match(lval):
+                    raise ValueError("Language must be a 2-letter ISO code (e.g. tl, en, ko)")
+                tm["language"] = lval
         C = d["cleanup"]
         if isinstance(c.get("enabled"), bool):
             C["enabled"] = c["enabled"]
