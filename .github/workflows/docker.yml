@@ -21,10 +21,11 @@ env:
 
 jobs:
   test:
+    name: Pre-publish Tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Run tests
@@ -49,18 +50,21 @@ jobs:
             latest_tag: "lite"
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Resolve version and tags
         id: meta
         shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          MATRIX_SUFFIX: ${{ matrix.suffix }}
+          MATRIX_LATEST_TAG: ${{ matrix.latest_tag }}
         run: |
           set -euo pipefail
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
             VER="${GITHUB_REF_NAME#v}"
-          elif [ -n "${{ github.event.inputs.version }}" ]; then
-            VER="${{ github.event.inputs.version }}"
-            VER="${VER#v}"
+          elif [ -n "${INPUT_VERSION}" ]; then
+            VER="${INPUT_VERSION#v}"
           else
             VER="$(tr -d '[:space:]' < VERSION)"
           fi
@@ -72,17 +76,16 @@ jobs:
 
           MAJOR="${VER%%.*}"
           MINOR="${VER%.*}"
-          SUFFIX="${{ matrix.suffix }}"
           IMAGE="${REGISTRY}/${IMAGE_NAME}"
           CREATED="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
           echo "version=${VER}" >> "$GITHUB_OUTPUT"
           {
             echo "tags<<EOF"
-            echo "${IMAGE}:${VER}${SUFFIX}"
-            echo "${IMAGE}:${MINOR}${SUFFIX}"
-            echo "${IMAGE}:${MAJOR}${SUFFIX}"
-            echo "${IMAGE}:${{ matrix.latest_tag }}"
+            echo "${IMAGE}:${VER}${MATRIX_SUFFIX}"
+            echo "${IMAGE}:${MINOR}${MATRIX_SUFFIX}"
+            echo "${IMAGE}:${MAJOR}${MATRIX_SUFFIX}"
+            echo "${IMAGE}:${MATRIX_LATEST_TAG}"
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
 
@@ -100,20 +103,20 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
+        uses: docker/setup-qemu-action@v4
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build and push (${{ matrix.variant }})
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/amd64,linux/arm64,linux/arm/v7
