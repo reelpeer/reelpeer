@@ -3,6 +3,23 @@
 All notable changes to Reelpeer. Versions follow [Semantic Versioning](https://semver.org/):
 MAJOR for breaking changes, MINOR for new features, PATCH for fixes.
 
+## [1.2.0] - 2026-12-27
+
+### Added
+- **Profile avatars:** pick from 17 built-in illustrated SVG gradient avatars (or keep the classic
+  colored initial) per profile — editable by admins in **Settings → Profiles** (including when
+  creating new profiles) and by non-admin members for their own profile via `POST /api/me/avatar`.
+  Shown across the header button, "Who's watching?" screen, and Settings.
+- **Branded splash / loading screen:** frame-0 inline Reelpeer launch screen (`/icon-512.png`,
+  wordmark, ambient glow, and shimmer bar) with in-flight catalog request deduplication so the
+  Featured Spotlight paints cleanly underneath before fading out.
+
+### Fixed
+- Fixed desktop **Maximize (`T`)** player mode being capped to `1180px × 76vh` by scoping desktop
+  default player size limits with `:not(.max)`.
+- Fixed per-tab searches in Movies, TV shows, and Anime staying stuck after switching tabs,
+  clearing the search box, pressing `Escape`, or clicking outside (`blur`).
+
 ## [1.1.0] - 2026-12-27
 
 ### Desktop Widescreen & Visual Overhaul
@@ -116,6 +133,7 @@ Initial 1.0.0 release.
 - `HttpOnly` session cookies, `Content-Type: application/json` CSRF enforcement on `POST` routes,
   `X-Forwarded-Proto: https` reverse-proxy support, and **AGPL-3.0** license.
 
+[1.2.0]: ../../compare/v1.1.0...v1.2.0
 [1.1.0]: ../../compare/v1.0.3...v1.1.0
 [1.0.3]: ../../compare/v1.0.2...v1.0.3
 [1.0.2]: ../../compare/v1.0.1...v1.0.2
