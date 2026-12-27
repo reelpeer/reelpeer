@@ -3,6 +3,21 @@
 All notable changes to Reelpeer. Versions follow [Semantic Versioning](https://semver.org/):
 MAJOR for breaking changes, MINOR for new features, PATCH for fixes.
 
+## [1.0.3] - 2026-12-27
+
+### Mobile & UI Responsiveness
+- Replaced full DOM teardown on tab switches with **keep-alive tab panes** (`Home`, `Movies`,
+  `TV shows`, `Anime`, `Search`), preserving decoded poster bitmaps and exact scroll positions
+  across tab switches and `← Back` navigation with zero refresh flicker.
+- Added synchronous `history.pushState` routing, an iOS standalone Home Screen WebClip fast-tap
+  handler (`touchstart`/`touchend`), `:active` press feedback, eager above-the-fold poster loading,
+  and instant Hero card previews when tapping a title before `/api/meta` finishes loading.
+- Removed `scroll-snap-type` on horizontal poster rows to eliminate iOS gesture contention.
+
+### Docker & Compliance
+- Attached SPDX **SBOM** attestations (`sbom: true`) to published multi-arch GHCR images and
+  clarified Alpine FFmpeg's `GPL-3.0-or-later` notice with a link to Alpine `aports`.
+
 ## [1.0.2] - 2026-12-27
 
 ### UI & Performance
@@ -81,6 +96,7 @@ Initial 1.0.0 release.
 - `HttpOnly` session cookies, `Content-Type: application/json` CSRF enforcement on `POST` routes,
   `X-Forwarded-Proto: https` reverse-proxy support, and **AGPL-3.0** license.
 
+[1.0.3]: ../../compare/v1.0.2...v1.0.3
 [1.0.2]: ../../compare/v1.0.1...v1.0.2
 [1.0.1]: ../../compare/v1.0.0...v1.0.1
 [1.0.0]: ../../releases/tag/v1.0.0
