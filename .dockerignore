@@ -15,4 +15,6 @@ CHANGELOG.md
 TODO.md
 docker-compose*.yml
 Dockerfile
+AGENTS*.md
 CLAUDE*.md
+GEMINI*.md
