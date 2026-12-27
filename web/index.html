@@ -1006,7 +1006,7 @@ const pickBest=(res,kind,anime)=>{const P=Object.assign({quality:"1080p",allow_4
   const eng=r=>!P.english||!(r.langs||[]).length||r.langs.includes("🇬🇧")||/multi|dual|eng/i.test(r.title);
   const rank={"4K":4,"1080p":3,"720p":2,"SD":1};
   const ok=(r,strict)=>!(P.avoid_cam&&r.cam)&&(P.allow_4k||r.qn!=="4K")&&(P.allow_hevc||!r.hevc)&&eng(r)&&(!strict||(r.seeds>=P.min_seeds&&(!r.bytes||r.bytes<=maxB)));
-  const score=r=>Math.log2((r.seeds||0)+1)*10-Math.abs((rank[r.qn]||1.5)-(rank[P.quality]||3))*14+(P.prefer_browser&&r.mp4?12:0)
+  const score=r=>Math.min(Math.log2((r.seeds||0)+1),7)*6-Math.abs((rank[r.qn]||1.5)-(rank[P.quality]||3))*35+(P.prefer_browser&&r.mp4?12:0)
     +(anime&&groups.some(g=>r.title.toLowerCase().includes(g))?25:0)+(r.exact?6:0);
   for(const strict of [true,false]){const c=res.filter(r=>ok(r,strict));if(c.length)return c.sort((a,b)=>score(b)-score(a))[0]}return null};
 const playBar=(res,kind,anime,hint,ctx)=>{const w=el("div","autoplay"),best=pickBest(res,kind,anime);
