@@ -3,6 +3,14 @@
 All notable changes to Reelpeer. Versions follow [Semantic Versioning](https://semver.org/):
 MAJOR for breaking changes, MINOR for new features, PATCH for fixes.
 
+## [1.3.1] - 2026-12-28
+
+### Fixed
+- **Auto-play quality selection (`pickBest`):** strengthened the quality-match weight (`-35` per
+  tier) and capped seed saturation (`min(log2(seeds + 1), 7) * 6`) so healthy `1080p` MKV streams
+  reliably beat higher-seeded `720p` MP4 streams when `1080p` is preferred, while keeping MP4 as a
+  tiebreaker within the same quality and falling back to healthy `720p` if `1080p` has no seeds.
+
 ## [1.3.0] - 2026-12-27
 
 ### Added
