@@ -18,6 +18,7 @@
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Inter",system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+a,button,select{touch-action:manipulation}
 body{padding:0 max(14px,env(safe-area-inset-right)) max(28px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
 .wrap{max-width:980px;margin:0 auto}
 header{display:flex;align-items:center;gap:10px;padding:max(14px,env(safe-area-inset-top)) 0 8px}
@@ -86,13 +87,13 @@ select{font-family:inherit;font-weight:600;font-size:13px;min-height:34px;border
 .tools select{margin-left:auto}
 .empty{color:var(--mute);padding:18px 4px;text-align:center}
 .empty b{display:block;color:var(--ink);font-size:15px;margin-bottom:4px}
-.sk{height:74px;border-radius:14px;background:linear-gradient(90deg,var(--card) 25%,var(--card2) 50%,var(--card) 75%);background-size:300% 100%;animation:sh 1.2s linear infinite}
-@keyframes sh{to{background-position:-300% 0}}
+.sk{height:74px;border-radius:14px;background:var(--card2);animation:sh 1.2s ease-in-out infinite}
+@keyframes sh{50%{opacity:.45}}
 /* posters */
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:12px 10px}
-.row{display:grid;grid-auto-flow:column;grid-auto-columns:112px;gap:10px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x proximity}
+.row{display:grid;grid-auto-flow:column;grid-auto-columns:112px;gap:10px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
 .row .po{scroll-snap-align:start}
-.po{display:block;color:var(--ink);text-decoration:none}
+.po{display:block;color:var(--ink);text-decoration:none;contain:layout style}
 .po .img{aspect-ratio:2/3;border-radius:10px;background:var(--card2);overflow:hidden;position:relative;border:1px solid var(--line)}
 .po img{width:100%;height:100%;object-fit:cover;display:block}
 .po .fb{position:absolute;inset:0;display:grid;place-items:center;padding:8px;text-align:center;font-size:13px;color:var(--mute)}
@@ -130,7 +131,7 @@ select{font-family:inherit;font-weight:600;font-size:13px;min-height:34px;border
 .autoplay button{min-height:48px;font-size:16px;padding:0 18px}
 .autoplay .apsub{font-size:12px;color:var(--mute);overflow-wrap:anywhere}
 .autoplay .apsub b{color:var(--ink);font-weight:600;display:block;font-size:13px;margin-bottom:2px;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
-.cw{display:block;color:var(--ink);text-decoration:none}
+.cw{display:block;color:var(--ink);text-decoration:none;contain:layout style}
 .cw .img{aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:var(--card2);border:1px solid var(--line);position:relative}
 .cw img{width:100%;height:100%;object-fit:cover;display:block}
 .cw .bar{position:absolute;left:0;right:0;bottom:0;height:4px;background:rgba(0,0,0,.5);padding:0}
@@ -286,7 +287,7 @@ video{width:100%;max-height:58vh;background:#000;border-radius:12px;margin-botto
 <body>
 <div class="wrap">
   <header>
-    <a href="#home" class="home" id="home" aria-label="Home"><img class="logo" src="/icon.png" alt="" aria-hidden="true">
+    <a href="#home" class="home" id="brand" aria-label="Home"><img class="logo" src="/icon.png" alt="" aria-hidden="true">
     <h1 id="name">Reelpeer</h1></a>
     <div class="pill"><span class="dot" id="sdot"></span><span id="stext">Connecting…</span></div>
     <button type="button" class="pill nowpill" id="nowBtn" hidden aria-label="Now streaming" title="Now streaming"></button>
@@ -338,7 +339,10 @@ const ICO={
 const icoBtn=(svg,label,cls,fn)=>{const b=el("button",(cls?cls+" ":"")+"ibtn");b.type="button";b.innerHTML=svg;b.title=label;b.setAttribute("aria-label",label);if(fn)b.onclick=fn;return b};
 const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
 const safeImg=u=>/^https:\/\//.test(u||"")?u:"";
-let settings=null,progressMap={},browseIO=null,cfg={name:"Reelpeer",key:"sb",note:""},nowList=[],playingId=null,sheetTimer=null,opts=null,route="";
+let settings=null,progressMap={},browseIO=null,homeIO=null,cfg={name:"Reelpeer",key:"sb",note:""},nowList=[],playingId=null,sheetTimer=null,opts=null,route="";
+const catCache=new Map(),CAT_TTL=300000;
+const catGet=url=>{const hit=catCache.get(url);if(hit&&Date.now()-hit.t<CAT_TTL)return Promise.resolve(hit.d);
+  return api(url).then(d=>{catCache.set(url,{d,t:Date.now()});if(catCache.size>60)catCache.delete(catCache.keys().next().value);return d})};
 
 // ---------- storage (per app, this device only) ----------
 const store={get:(k,d)=>{try{const v=localStorage.getItem(cfg.key+"-"+k);return v==null?d:JSON.parse(v)}catch{return d}},
@@ -845,7 +849,7 @@ const VIEWS=[["grid","Grid",'<svg viewBox="0 0 16 16" fill="currentColor"><rect 
   ["wide","Wide",'<svg viewBox="0 0 16 16" fill="currentColor"><rect x="1" y="2" width="14" height="5.2" rx="1"/><rect x="1" y="8.8" width="14" height="5.2" rx="1"/></svg>']];
 const viewStyle=()=>{const v=store.get("view","grid");return VIEWS.some(x=>x[0]===v)?v:"grid"};
 const poster=(it,style)=>{style=style||"grid";const a=el("a","po");a.href=`#title/${it.type}/${it.id}`;const im=el("div","img");
-  const src=safeImg(style==="wide"&&it.background?it.background:it.poster);if(src){const i=el("img");i.loading="lazy";i.alt="";i.src=src;i.onerror=()=>{i.remove();im.append(el("div","fb",it.name))};im.append(i)}else im.append(el("div","fb",it.name));
+  const src=safeImg(style==="wide"&&it.background?it.background:it.poster);if(src){const i=el("img");i.loading="lazy";i.decoding="async";i.alt="";i.src=src;i.onerror=()=>{i.remove();im.append(el("div","fb",it.name))};im.append(i)}else im.append(el("div","fb",it.name));
   if(it.rating)im.append(el("span","rt","★ "+it.rating));
   if(style==="list"){const tx=el("div"),info=el("div","info");if(it.rating)info.append(el("span","st","★ "+it.rating+"  "));
     info.append([it.year,(it.genres||[]).join(", ")].filter(Boolean).join(" · "));if(it.blurb)info.append(el("div","bl",it.blurb));
@@ -930,7 +934,7 @@ const viewBrowse=async(type,cat,genre)=>{const isS=cat==="search",C=catsOf(type)
   sel.onchange=()=>go(`#browse/${type}/${cat}`+(sel.value?"/"+encodeURIComponent(sel.value):""));
   h.firstChild.textContent=`${genre?genre+" ":""}${label}${cat==="year"?"":" · "+C[cat]}`;
   let skip=0,items=[];const load=async()=>{more.disabled=true;more.textContent="Loading…";
-    try{const got=await api(`/api/catalog?type=${type}&cat=${cat}&genre=${encodeURIComponent(genre||"")}&skip=${skip}`);
+    try{const got=await catGet(`/api/catalog?type=${type}&cat=${cat}&genre=${encodeURIComponent(genre||"")}&skip=${skip}`);
       if(!skip){grid.replaceChildren();shown.length=0}const seen=new Set(items.map(i=>i.id));const fresh=got.filter(i=>!seen.has(i.id));items.push(...fresh);shown.push(...fresh);grid.append(...fresh.map(it=>poster(it,style)));
       skip+=got.length;more.hidden=got.length<20||!fresh.length;cnt.textContent=`${items.length} titles`;
       if(!items.length)grid.replaceChildren(el("div","empty","Nothing here."))}
@@ -946,7 +950,7 @@ const viewTitle=async(type,id,season,epNo)=>{const back=btn("← Back","back",()
   let m;try{m=await api(`/api/meta?type=${type}&id=${id}`)}catch(e){box.replaceChildren(el("div","empty",e.message));return}
   document.title=m.name+" · "+cfg.name;
   const hero=el("div","hero"),bg=el("div","bg");if(safeImg(m.background))bg.style.backgroundImage=`url("${safeImg(m.background)}")`;
-  const inn=el("div","in"),ps=el("div","ps");if(safeImg(m.poster)){const i=el("img");i.alt="";i.src=safeImg(m.poster);ps.append(i)}
+  const inn=el("div","in"),ps=el("div","ps");if(safeImg(m.poster)){const i=el("img");i.decoding="async";i.alt="";i.src=safeImg(m.poster);ps.append(i)}
   const info=el("div");info.append(el("h3",null,m.name));const facts=el("div","facts");
   if(m.rating)facts.append(el("span","star","★ "+m.rating));if(m.cert)facts.append(el("span","cert",m.cert));
   [m.year,m.runtime,(m.genres||[]).join(", ")].filter(Boolean).forEach(x=>facts.append(el("span",null,x)));
@@ -1031,19 +1035,30 @@ const animeEpisodes=async(m,box,sh,cnt,sbox,baseCtx,epNo)=>{
 // ---------- home ----------
 const HOME_ROWS=[["Popular movies","movie","top",""],["Popular TV shows","series","top",""],["Trending anime","anime","trending",""],
   ["Featured movies","movie","imdbRating",""],[`New movies of ${new Date().getFullYear()}`,"movie","year",String(new Date().getFullYear())],["Top rated anime","anime","rating",""]];
+const drawHomeRecent=box=>{if(!box)return;const rec=getRecent();if(!rec.length){box.replaceChildren();box.hidden=true;return}
+  box.hidden=false;box.replaceChildren(...rec.slice(0,6).map(q=>{const w=el("span","rc");
+    w.append(btn(q,null,()=>{try{history.pushState(null,"","?q="+encodeURIComponent(q)+"#search")}catch{}render()}));return w}))};
 const viewHome=()=>{const wrap=el("div");
   const fake=el("a","fake");fake.href="#search";fake.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>';
   fake.append(el("span",null,"Search movies, shows, anime…"));wrap.append(fake);
-  const rec=getRecent();if(rec.length){const r=el("div","recent");rec.slice(0,6).forEach(q=>{const w=el("span","rc");
-      w.append(btn(q,null,()=>{try{history.pushState(null,"","?q="+encodeURIComponent(q)+"#search")}catch{}render()}));r.append(w)});wrap.append(r)}
+  const rbox=el("div","recent");rbox.id="homeRecent";drawHomeRecent(rbox);wrap.append(rbox);
   const mine=el("div");wrap.append(mine);if(has("progress")||has("watchlist"))homeMine(mine);
-  HOME_ROWS.forEach(([title,type,cat,genre])=>{const head=el("div","rowhead"),all=el("a",null,"See all ›");
+  const lazy=[];
+  HOME_ROWS.forEach(([title,type,cat,genre],idx)=>{const head=el("div","rowhead"),all=el("a",null,"See all ›");
     all.href=`#browse/${type}/${cat}`+(genre?"/"+encodeURIComponent(genre):"");head.append(el("b",null,title),all);
     const row=el("div","row");row.append(...posterSkeletons(5));wrap.append(head,row);
-    api(`/api/catalog?type=${type}&cat=${cat}&genre=${encodeURIComponent(genre)}`).then(items=>{
-      if(!items.length){head.remove();row.remove();return}row.replaceChildren(...items.slice(0,20).map(it=>poster(it,"grid")))})
-      .catch(()=>{row.replaceChildren(el("div","empty","Couldn't load this row."))})});
-  V().replaceChildren(wrap)};
+    const url=`/api/catalog?type=${type}&cat=${cat}&genre=${encodeURIComponent(genre)}`;
+    let started=false;
+    const loadRow=()=>{if(started)return;started=true;
+      catGet(url).then(items=>{if(!row.isConnected)return;
+        if(!items.length){head.remove();row.remove();return}row.replaceChildren(...items.slice(0,20).map(it=>poster(it,"grid")))})
+        .catch(()=>{if(row.isConnected)row.replaceChildren(el("div","empty","Couldn't load this row."))})};
+    if(idx<2||catCache.has(url)||!("IntersectionObserver" in window))loadRow();
+    else lazy.push([row,loadRow])});
+  V().replaceChildren(wrap);
+  if(lazy.length){const loaders=new Map(lazy);
+    homeIO=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting){const fn=loaders.get(e.target);if(fn){homeIO.unobserve(e.target);loaders.delete(e.target);fn()}}})},{rootMargin:"350px 0px"});
+    lazy.forEach(([row])=>homeIO.observe(row))}};
 
 const homeMine=async box=>{
   if(has("progress")){let items=[];
@@ -1053,7 +1068,7 @@ const homeMine=async box=>{
     if(items.length){const head=el("div","rowhead");head.append(el("b",null,"Continue watching"));const row=el("div","row wide");
       row.append(...items.map(p=>{const c=p.ctx,a=el("a","cw");
         a.href=c.type==="series"&&c.season!=null?`#title/series/${c.id}/${c.season}`+(c.episode!=null?"/"+c.episode:""):c.type==="anime"&&c.ep!=null?`#title/anime/${c.id}/${c.ep}`:`#title/${c.type}/${c.id}`;
-        const im=el("div","img"),src=safeImg(c.background||c.poster);if(src){const i=el("img");i.loading="lazy";i.alt="";i.src=src;im.append(i)}
+        const im=el("div","img"),src=safeImg(c.background||c.poster);if(src){const i=el("img");i.loading="lazy";i.decoding="async";i.alt="";i.src=src;im.append(i)}
         if(p.up_next){im.append(el("span","tag","Up next"))}
         else{const bar=el("div","bar"),fill=el("i");fill.style.width=Math.max(3,Math.min(100,p.pct||0))+"%";bar.append(fill);im.append(bar)}
         const sub=p.up_next?[c.label,"Up next"].filter(Boolean).join(" · "):[c.label,p.dur?`${mmss(p.dur-p.pos)} left`:"Opened in VLC"].filter(Boolean).join(" · ");
@@ -1128,7 +1143,7 @@ const usersSection=async()=>{const x=el("div","set");x.append(el("h3",null,"Prof
     const role=roleSel(u.role,"s-ur-"+u.id);role.setAttribute("aria-label","Access");
     role.onchange=async()=>{try{await api("/api/users/update",{id:u.id,role:role.value});u.role=role.value;toast("Access updated")}catch(e){toast(e.message,true);role.value=u.role}};
     const mat=matSel(u.maturity,"s-um-"+u.id);mat.setAttribute("aria-label","Age limit");
-    mat.onchange=async()=>{try{const v=await api("/api/users/update",{id:u.id,maturity:mat.value});u.maturity=v.maturity;opts=null;toast("Age limit updated")}catch(e){toast(e.message,true);mat.value=u.maturity||"all"}};
+    mat.onchange=async()=>{try{const v=await api("/api/users/update",{id:u.id,maturity:mat.value});u.maturity=v.maturity;opts=null;catCache.clear();toast("Age limit updated")}catch(e){toast(e.message,true);mat.value=u.maturity||"all"}};
     const pinB=btn(u.has_pin?"PIN ✓":"PIN","ghost",()=>openPinEdit(u,draw));pinB.title=u.has_pin?"Change or remove PIN":"Set a PIN";
     let armed=false,t;const del=btn("Remove","ghost",async()=>{
       if(!armed){armed=true;del.textContent="Delete?";del.className="danger";t=setTimeout(()=>{armed=false;del.textContent="Remove";del.className="ghost"},3000);return}
@@ -1194,7 +1209,7 @@ const viewSettings=async()=>{const wrap=el("div");V().replaceChildren(wrap);wrap
   cl.append(row(isMem()?"Auto-clear idle streams":"Auto-delete unused downloads",chk("s-ce",S.cleanup.enabled,v=>S.cleanup.enabled=v)),
     row(isMem()?"Clear after not streamed for":"Delete after not streamed for",sel("s-ci",S.cleanup.idle_hours,[[1,"1 hour"],[3,"3 hours"],[6,"6 hours"],[12,"12 hours"],[24,"1 day"],[72,"3 days"],[168,"1 week"]],v=>S.cleanup.idle_hours=parseFloat(v))));
   if(!isMem())cl.append(row("Keep downloads under (GB, 0 = no cap)",num("s-cg",S.cleanup.max_gb,"1",v=>S.cleanup.max_gb=v)));
-  const save=btn("Save settings","big",async()=>{save.disabled=true;try{settings=await api("/api/settings",S);opts=null;toast("Settings saved")}catch(e){toast(e.message,true)}save.disabled=false});
+  const save=btn("Save settings","big",async()=>{save.disabled=true;try{settings=await api("/api/settings",S);opts=null;catCache.clear();toast("Settings saved")}catch(e){toast(e.message,true)}save.disabled=false});
   save.style.width="100%";
   wrap.replaceChildren(...(has("users")?[await usersSection()]:[]),a,so,...(has("tmdb")?[tm]:[]),cl,save,ver)};
 
@@ -1203,7 +1218,7 @@ const render=()=>{const h=decodeURIComponent(location.hash.slice(1));const p=h.s
   const tab=p[0]==="browse"||p[0]==="title"?(p[1]==="series"?"Series":p[1]==="anime"?"Anime":"Movie"):p[0]==="search"?"Search":p[0]==="settings"?"Settings":"Home";
   ["Home","Search","Settings","Movie","Series","Anime"].forEach(t=>$("tab"+t).classList.toggle("on",t===tab));
   $("tabMovie").href=store.get("lastBrowse-movie","#browse/movie");$("tabSeries").href=store.get("lastBrowse-series","#browse/series");$("tabAnime").href=store.get("lastBrowse-anime","#browse/anime");
-  document.title=cfg.name;closeES();closeSheet();if(browseIO){browseIO.disconnect();browseIO=null}
+  document.title=cfg.name;closeES();closeSheet();if(browseIO){browseIO.disconnect();browseIO=null}if(homeIO){homeIO.disconnect();homeIO=null}
   if(has("users")&&(p[0]==="profiles"||!me))viewProfiles();   // no profile chosen yet: that comes first
   else if(p[0]==="browse"&&["movie","series","anime"].includes(p[1]))viewBrowse(p[1],p[2]||"top",p.slice(3).join("/"));
   else if(p[0]==="title"&&((p[1]==="movie"||p[1]==="series")&&/^(?:tt\d+|tmdb:\d+)$/.test(p[2]||"")||p[1]==="anime"&&/^kitsu:\d+$/.test(p[2]||"")))viewTitle(p[1],p[2],p[3],p[4]);
@@ -1212,21 +1227,34 @@ const render=()=>{const h=decodeURIComponent(location.hash.slice(1));const p=h.s
   else viewHome();
   if(p[0]!=="search")window.scrollTo(0,0)};
 window.addEventListener("hashchange",render);
-$("home").onclick=e=>{e.preventDefault();searchState={q:"",titles:[],streams:null};
+$("brand").onclick=e=>{e.preventDefault();searchState={q:"",titles:[],streams:null};
   try{history.pushState(null,"",location.pathname+"#home")}catch{}render();window.scrollTo(0,0)};
 
 // ---------- boot ----------
-(async()=>{try{cfg={...cfg,...await api("/api/config")};setStatus(true,"Online")}catch{setStatus(false,"Offline")}
+(async()=>{
+  const [cfgRes,meRes]=await Promise.all([
+    api("/api/config").catch(()=>null),
+    fetch("/api/me").then(r=>r.ok?r.json():null).catch(()=>null),
+  ]);
+  if(cfgRes){cfg={...cfg,...cfgRes};setStatus(true,"Online")}else setStatus(false,"Offline");
   $("name").textContent=cfg.name;
-  if(has("users")){try{me=(await api("/api/me")).user}catch{}
-    if(me){try{recentCache=await api("/api/recent")}catch{}const b=$("meBtn");b.hidden=false;b.textContent=me.name.charAt(0).toUpperCase();
-      b.style.background=avatarColor(me.name);b.title=`${me.name}: switch profile`;b.onclick=()=>go("#profiles")}}
+  if(cfg.accent)document.documentElement.style.setProperty("--accent",cfg.accent);
+  if(has("users")){
+    me=meRes&&meRes.user?meRes.user:null;
+    if(me){const b=$("meBtn");b.hidden=false;b.textContent=me.name.charAt(0).toUpperCase();
+      b.style.background=avatarColor(me.name);b.title=`${me.name}: switch profile`;b.onclick=()=>go("#profiles")}
+  }
   $("tabSettings").hidden=!has("settings")||(has("users")&&!me);
   if(me&&me.role!=="admin"){$("tabSettings").title="Playback preferences";$("tabSettings").setAttribute("aria-label","Playback preferences")}
-  if(!has("users")||me)await Promise.all([loadSettings(),loadProgress()]);if(cfg.accent)document.documentElement.style.setProperty("--accent",cfg.accent);
-  filt={...filt,...store.get("filt",{})};{const v=new URLSearchParams(location.search).get("view");if(VIEWS.some(x=>x[0]===v))store.set("view",v)}render();if(!has("users")||me)await loadNow();
-  const foot=[cfg.version?`${cfg.name} v${cfg.version}.`:"",engLabel()?`Engine: ${engLabel()}.`:"",cfg.note];try{const d=await api("/api/disk");if(d&&d.mode==="memory")foot.push(`RAM cache: ${d.cache_mb} MB (no disk used).`);else if(d&&d.free)foot.push(`Free space: ${d.free}.`)}catch{}
-  $("foot").textContent=foot.filter(Boolean).join(" ")})();
+  filt={...filt,...store.get("filt",{})};{const v=new URLSearchParams(location.search).get("view");if(VIEWS.some(x=>x[0]===v))store.set("view",v)}
+  render();
+  if(!has("users")||me){
+    if(has("users"))api("/api/recent").then(r=>{recentCache=r||[];drawHomeRecent($("homeRecent"));if($("recent")&&$("recent").redraw)$("recent").redraw()}).catch(()=>{});
+    loadSettings();loadProgress();loadNow();
+  }
+  const foot=[cfg.version?`${cfg.name} v${cfg.version}.`:"",engLabel()?`Engine: ${engLabel()}.`:"",cfg.note];
+  api("/api/disk").then(d=>{if(d&&d.mode==="memory")foot.push(`RAM cache: ${d.cache_mb} MB (no disk used).`);else if(d&&d.free)foot.push(`Free space: ${d.free}.`)}).catch(()=>{})
+    .finally(()=>{$("foot").textContent=foot.filter(Boolean).join(" ")})})();
 setInterval(()=>{if(!document.hidden&&!sheetTimer&&(!has("users")||me))loadNow()},5000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&(!has("users")||me))loadNow()});
 }
