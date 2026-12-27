@@ -6,8 +6,9 @@ others) working in `reelpeer/reelpeer`. Humans should start with [README.md](REA
 ## What this is
 
 Reelpeer is a self-hosted, mobile-first web app (AGPL-3.0) to browse movies, TV, and anime, find
-torrents through **the user's own indexers** (Torznab feeds or an optional local plugin), and
-stream them in the browser, Android/Android TV client (`reelpeer-android`), or VLC.
+torrents through **the user's own sources** (Stremio-compatible stream addons, Torznab feeds, or an
+optional local plugin), and stream them in the browser, Android/Android TV client
+(`reelpeer-android`), or VLC.
 
 One standard-library-only Python 3.8+ process serves a single-page UI and talks to a torrent engine
 over HTTP:
@@ -24,10 +25,10 @@ to this repo (code, tests, docs, UI text, screenshots, or commit messages).
 |---|---|
 | `reelpeer/server.py` | `ThreadingHTTPServer`: API routes, stream proxy (`Range`/`HEAD`), pre-buffering, auto-cleanup, CSRF & cookie auth |
 | `reelpeer/engine.py` | Torrent engine backends (`TorrServerEngine` RAM ring buffer, `RqbitEngine` disk-backed) |
-| `reelpeer/sources.py` | Torznab client (`parse_torznab`, `torznab_provider`), `SOURCES_PLUGIN` loader, 5-min search cache, `finalize()` merge by infohash, live SSE generators (`iter_text_search`, `iter_id_search`) |
+| `reelpeer/sources.py` | Stremio-compatible stream addon client (`stremio_manifest`, `parse_stremio_streams`, `stremio_provider`), Torznab client (`parse_torznab`, `torznab_provider`), `SOURCES_PLUGIN` loader, 5-min search cache, `finalize()` merge by infohash, live SSE generators (`iter_text_search`, `iter_id_search`) |
 | `reelpeer/catalog.py` | Cinemeta or optional TMDB (movies/TV) + Kitsu (anime) catalogue/metadata (30-min cache), certifications & Kids/Teen maturity filtering, episode matching & `next_episode()` |
 | `reelpeer/hls.py` | On-the-fly HLS via ffmpeg (`-ss` seek), desktop fMP4 audio remux (`remux_cmd`) with audio/subtitle selection & live sidecar WebVTT, track probing (`probe_info`), idle reaper |
-| `reelpeer/state.py` | Single JSON state file: settings (prefs, sources, cleanup, torznab, tmdb), profiles (optional PBKDF2-SHA256 PIN + `pin_ver`, maturity), per-profile prefs/watchlist/progress/recent, torrent context |
+| `reelpeer/state.py` | Single JSON state file: settings (prefs, sources, cleanup, addons, torznab, tmdb), profiles (optional PBKDF2-SHA256 PIN + `pin_ver`, maturity), per-profile prefs/watchlist/progress/recent, torrent context |
 | `web/` | Single-page UI (`index.html`, vanilla JS, hash routes `#home`, `#search`, `#browse/...`, `#title/...`, `#settings`, `#profiles`) + SVG/PNG icons |
 | `tests/test_core.py` | Unit tests (stdlib only, no network) |
 | `scripts/screenshots.py` | Zero-dependency headless Chromium CDP screenshot generator (isolated demo mode) |
@@ -76,9 +77,10 @@ docker run --rm -v "$PWD:/src:ro" -w /src -e PYTHONDONTWRITEBYTECODE=1 \
   **Python 3.8+** (no `dict | dict`, no `match`).
 - Modules are imported via `sys.path.insert(0, <script dir>)` in `reelpeer/server.py`, because the
   app runs under `python3 -I` (isolated mode skips the script directory).
-- **Never send secrets to the browser:** Torznab API keys, TMDB keys, and profile PIN hashes stay
-  server-side only (`state.settings()` returns `apikey_set` / `tmdb_key_set` booleans; user routes
-  return `has_pin` only; saving an empty key keeps the existing secret).
+- **Never send secrets to the browser:** configured Stremio addon URLs, Torznab API keys, TMDB
+  keys, and profile PIN hashes stay server-side only (`state.settings()` returns `url_set` +
+  `url_masked`, `apikey_set`, and `tmdb_key_set` booleans; user routes return `has_pin` only;
+  saving an empty URL/key keeps the existing secret).
 - **XSS & URL safety:** untrusted text (titles, plots, indexer names) goes into the DOM via
   `textContent` (`el()` helper), never `innerHTML`. Image URLs pass `safeImg()` (`https:` only).
   State-changing `POST` endpoints enforce `Content-Type: application/json`.

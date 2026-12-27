@@ -512,8 +512,9 @@ const showPane=(key,scrollY)=>{
   window.scrollTo(0,scrollY!=null?scrollY:(panes[key].scrollY||0))};
 let spotTimer=null;
 const clearSpot=()=>{if(spotTimer){clearInterval(spotTimer);spotTimer=null}};
-const clearPanes=()=>{clearSpot();Object.values(panes).forEach(p=>{if(p.io)p.io.disconnect();p.el.remove()});
-  for(const k of Object.keys(panes))delete panes[k];activePane=null};
+const clearPanes=(keep)=>{clearSpot();for(const k of Object.keys(panes)){if(k===keep)continue;
+  if(panes[k].io)panes[k].io.disconnect();panes[k].el.remove();delete panes[k]}
+  if(!keep||activePane!==keep)activePane=null};
 
 // ---------- storage (per app, this device only) ----------
 const store={get:(k,d)=>{try{const v=localStorage.getItem(cfg.key+"-"+k);return v==null?d:JSON.parse(v)}catch{return d}},
@@ -977,6 +978,7 @@ const loadStreams=(box,q,hint,head,title,opt)=>{opt=opt||{};closeES();const my=+
       es.onmessage=ev=>{if(my!==searchSeq)return done(null);
         let msg;try{msg=JSON.parse(ev.data)}catch{return}
         if(msg.no_sources){box.replaceChildren(noSources());if(head)head.textContent="";return done(null)}
+        if(msg.id_only){box.replaceChildren(el("div","empty",msg.message||"Pick a title above to see streams."));if(head)head.textContent="";return done(null)}
         if(msg.error){if(!drawn)box.replaceChildren(el("div","empty",msg.error));return done(lastRes)}
         const res=filterRes(msg.results||[],title);lastRes=res;
         if(res.length||msg.final){drawn=true;paint(res,msg.done,msg.total,!!msg.final)}
@@ -995,7 +997,7 @@ const loadStreams=(box,q,hint,head,title,opt)=>{opt=opt||{};closeES();const my=+
   catch(e){if(my===searchSeq)box.replaceChildren(el("div","empty",e.message));return null}})()};
 
 const noSources=()=>{const d=el("div","empty");d.append(el("b",null,"No sources set up yet"),
-  "Reelpeer doesn't include any torrent sites. Add a Torznab feed from Jackett or Prowlarr in ");
+  "Reelpeer doesn't include any torrent sites. Add a Stremio-compatible addon URL or a Torznab feed (Jackett or Prowlarr) in ");
   const a=el("a",null,"Settings");a.href="#settings";a.style.color="var(--accent)";d.append(a,".");return d};
 
 // ---------- auto-play: pick the best release by the user's settings ----------
@@ -1474,7 +1476,7 @@ const usersSection=async()=>{const x=el("div","set");x.append(el("h3",null,"Prof
     const role=roleSel(u.role,"s-ur-"+u.id);role.setAttribute("aria-label","Access");
     role.onchange=async()=>{try{await api("/api/users/update",{id:u.id,role:role.value});u.role=role.value;toast("Access updated")}catch(e){toast(e.message,true);role.value=u.role}};
     const mat=matSel(u.maturity,"s-um-"+u.id);mat.setAttribute("aria-label","Age limit");
-    mat.onchange=async()=>{try{const v=await api("/api/users/update",{id:u.id,maturity:mat.value});u.maturity=v.maturity;opts=null;catCache.clear();clearPanes();toast("Age limit updated")}catch(e){toast(e.message,true);mat.value=u.maturity||"all"}};
+    mat.onchange=async()=>{try{const v=await api("/api/users/update",{id:u.id,maturity:mat.value});u.maturity=v.maturity;opts=null;catCache.clear();clearPanes("sub");toast("Age limit updated")}catch(e){toast(e.message,true);mat.value=u.maturity||"all"}};
     const pinB=btn(u.has_pin?"PIN ✓":"PIN","ghost",()=>openPinEdit(u,draw));pinB.title=u.has_pin?"Change or remove PIN":"Set a PIN";
     let armed=false,t;const del=btn("Remove","ghost",async()=>{
       if(!armed){armed=true;del.textContent="Delete?";del.className="danger";t=setTimeout(()=>{armed=false;del.textContent="Remove";del.className="ghost"},3000);return}
@@ -1527,7 +1529,29 @@ const viewSettings=async()=>{const pane=getPane("sub"),wrap=el("div","setwrap");
       ps.append(pr);parts.push(ps)}
     const saveP=btn("Save preferences","big",async()=>{saveP.disabled=true;try{settings=await api("/api/prefs",P);toast("Preferences saved")}catch(e){toast(e.message,true)}saveP.disabled=false});
     saveP.style.width="100%";wrap.replaceChildren(...parts,a,saveP,ver);return}
-  const so=sec("Sources","Reelpeer doesn't include any torrent sites. Add Torznab feeds from your own Jackett or Prowlarr: copy each feed's URL and API key from there. Title pages search by IMDb id where the indexer supports it, otherwise by name.");
+  const so=sec("Sources",has("stremio_addons")
+    ?"Reelpeer doesn't include any torrent sites. Add a Stremio-compatible addon URL (manifest.json) for title-page streams, or Torznab feeds from your own Jackett or Prowlarr. Configured addon URLs and API keys stay on the server."
+    :"Reelpeer doesn't include any torrent sites. Add Torznab feeds from your own Jackett or Prowlarr: copy each feed's URL and API key from there. Title pages search by IMDb id where the indexer supports it, otherwise by name.");
+  let drawAd=null;
+  if(has("stremio_addons")){
+    const adHead=el("p",null,"Stremio-compatible stream addons (torrent infoHash)");adHead.style.cssText="font-weight:600;color:var(--ink);margin:2px 0 0";so.append(adHead);
+    const adBox=el("div");adBox.style.cssText="display:grid;gap:10px";so.append(adBox);
+    drawAd=()=>{adBox.replaceChildren(...S.addons.map((a,i)=>{const c=el("div","set");c.style.cssText="margin:0;padding:10px;background:var(--bg2)";
+        const inp=(id,v,ph,type)=>{const x=el("input");x.type=type||"text";x.id=id;x.value=v||"";x.placeholder=ph||"";x.autocomplete="off";x.setAttribute("autocapitalize","off");return x};
+        const nm=inp("s-ad-n"+i,a.name,"Name (auto-filled on Test)");nm.oninput=()=>a.name=nm.value;
+        const ph=a.url_set?(a.url_masked?a.url_masked+" (saved — leave empty to keep)":"URL saved (leave empty to keep)"):"https://addon.example/manifest.json";
+        const ur=inp("s-ad-u"+i,a.url||"",ph,"url");ur.oninput=()=>a.url=ur.value.trim();
+        const res=el("p",null,"");const test=btn("Test","ghost",async()=>{test.disabled=true;res.textContent="Testing…";
+          try{const r=await api("/api/addons/test",{url:a.url||"",id:a.id||""});
+            if(!a.name&&r.name){a.name=r.name;nm.value=r.name}
+            const extra=[r.version?"v"+r.version:"",r.types&&r.types.length?"("+r.types.join(", ")+")":""].filter(Boolean).join(" ");
+            res.textContent="✓ Works: "+r.name+(extra?" "+extra:"")}catch(e){res.textContent="✗ "+e.message}test.disabled=false});
+        const del=btn("Remove","ghost",()=>{S.addons.splice(i,1);drawAd()});
+        const btns=el("div","btns");btns.style.justifyContent="flex-start";btns.append(test,del);
+        c.append(row("Name",nm,true),row("Manifest URL",ur,true),row("Enabled",chk("s-ad-e"+i,a.enabled!==false,v=>a.enabled=v)),btns,res);return c}),
+      btn("+ Add Stremio addon","ghost",()=>{S.addons.push({name:"",url:"",enabled:true});drawAd()}))};
+    S.addons=S.addons||[];drawAd();
+    const tzHead=el("p",null,"Torznab feeds (Jackett / Prowlarr)");tzHead.style.cssText="font-weight:600;color:var(--ink);margin:8px 0 0";so.append(tzHead)}
   const tzBox=el("div");tzBox.style.cssText="display:grid;gap:10px";so.append(tzBox);
   const drawTz=()=>{tzBox.replaceChildren(...S.torznab.map((t,i)=>{const c=el("div","set");c.style.cssText="margin:0;padding:10px;background:var(--bg2)";
       const inp=(id,v,ph,type)=>{const x=el("input");x.type=type||"text";x.id=id;x.value=v||"";x.placeholder=ph||"";x.autocomplete="off";x.setAttribute("autocapitalize","off");return x};
@@ -1556,7 +1580,7 @@ const viewSettings=async()=>{const pane=getPane("sub"),wrap=el("div","setwrap");
   cl.append(row(isMem()?"Auto-clear idle streams":"Auto-delete unused downloads",chk("s-ce",S.cleanup.enabled,v=>S.cleanup.enabled=v)),
     row(isMem()?"Clear after not streamed for":"Delete after not streamed for",sel("s-ci",S.cleanup.idle_hours,[[1,"1 hour"],[3,"3 hours"],[6,"6 hours"],[12,"12 hours"],[24,"1 day"],[72,"3 days"],[168,"1 week"]],v=>S.cleanup.idle_hours=parseFloat(v))));
   if(!isMem())cl.append(row("Keep downloads under (GB, 0 = no cap)",num("s-cg",S.cleanup.max_gb,"1",v=>S.cleanup.max_gb=v)));
-  const save=btn("Save settings","big",async()=>{save.disabled=true;try{settings=await api("/api/settings",S);opts=null;catCache.clear();clearPanes();toast("Settings saved")}catch(e){toast(e.message,true)}save.disabled=false});
+  const save=btn("Save settings","big",async()=>{save.disabled=true;try{settings=await api("/api/settings",S);S.torznab=JSON.parse(JSON.stringify(settings.torznab||[]));drawTz();if(drawAd){S.addons=JSON.parse(JSON.stringify(settings.addons||[]));drawAd()}opts=null;catCache.clear();clearPanes("sub");toast("Settings saved")}catch(e){toast(e.message,true)}save.disabled=false});
   save.style.width="100%";
   wrap.replaceChildren(...(has("users")?[await usersSection()]:[]),a,so,...(has("tmdb")?[tm]:[]),cl,save,ver)};
 

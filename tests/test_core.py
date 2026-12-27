@@ -59,6 +59,15 @@ class Finalize(unittest.TestCase):
         self.assertTrue(r["mp4"])
         self.assertEqual(r["quality"], "4K")
 
+    def test_merge_preserves_file_idx_zero(self):
+        h = "f" * 40
+        res = sources.finalize([
+            {"title": "Show S01E01 1080p", "hash": h, "seeds": 10, "peers": 0, "bytes": 100, "provider": "Torznab"},
+            {"title": "Show S01E01 1080p", "hash": h, "seeds": 5, "peers": 0, "bytes": 100, "provider": "Addon", "file_idx": 0},
+        ])
+        self.assertEqual(len(res), 1)
+        self.assertEqual(res[0].get("file_idx"), 0)
+
 
 class Episodes(unittest.TestCase):
     def test_episode_match(self):
@@ -871,6 +880,148 @@ class TracksAndSubtitles(unittest.TestCase):
         with self.assertRaises(ValueError):
             state.create_user("AvatarBad", "member", avatar="x" * 30)
         state.delete_user(a["id"])
+
+
+class StremioAddons(unittest.TestCase):
+    def test_base_url_and_masking(self):
+        self.assertEqual(sources.stremio_base_url("https://addon.example/manifest.json"), "https://addon.example")
+        self.assertEqual(sources.stremio_base_url("https://addon.example/configure"), "https://addon.example")
+        self.assertEqual(sources.stremio_base_url("stremio://addon.example/cfg=1/MANIFEST.JSON"),
+                         "https://addon.example/cfg=1")
+        self.assertEqual(sources.stremio_base_url("https://addon.example/sub/"), "https://addon.example/sub")
+        with self.assertRaises(ValueError):
+            sources.stremio_base_url("ftp://addon.example/manifest.json")
+
+        # Plain manifest URL has no secret path; configured or authenticated URLs are masked
+        self.assertEqual(state.mask_addon_url("https://addon.example/manifest.json"),
+                         "https://addon.example/manifest.json")
+        self.assertEqual(state.mask_addon_url("stremio://addon.example/secret-token/manifest.json"),
+                         "https://addon.example/…/manifest.json")
+        self.assertEqual(state.mask_addon_url("https://user:pass@addon.example:8443/manifest.json?k=v"),
+                         "https://addon.example:8443/…/manifest.json")
+
+    def test_manifest_caps(self):
+        self.assertEqual(
+            sources._manifest_stream_caps({"id": "a", "name": "A", "resources": ["stream"],
+                                           "types": ["movie", "series"], "idPrefixes": ["tt"]}),
+            {"types": ["movie", "series"], "id_prefixes": ["tt"]},
+        )
+        self.assertEqual(
+            sources._manifest_stream_caps({"id": "b", "name": "B", "types": ["movie"],
+                                           "resources": [{"name": "stream", "types": ["series"], "idPrefixes": ["kitsu"]}]}),
+            {"types": ["series"], "id_prefixes": ["kitsu"]},
+        )
+        self.assertIsNone(sources._manifest_stream_caps({"id": "c", "name": "C", "resources": ["catalog"]}))
+        old_get = sources.get_json
+        try:
+            sources.get_json = lambda url, data=None, headers=None: {
+                "id": "org.example.subs", "name": "Subs", "resources": ["subtitles", {"name": "catalog"}],
+            }
+            with self.assertRaises(RuntimeError) as cm:
+                sources.stremio_manifest("https://subs.example/configure")
+            self.assertEqual(str(cm.exception), "Addon provides subtitles, catalog only (no streams)")
+        finally:
+            sources.get_json = old_get
+
+    def test_parse_streams(self):
+        h1, h2 = "1" * 40, "2" * 40
+        payload = {
+            "streams": [
+                {
+                    "name": "Demo\n1080p",
+                    "title": "Show.S01E02.WEB-DL.x265\n👤 85 💾 1.45 GB ⚙️ FeedOne\n🇬🇧 / 🇯🇵",
+                    "infoHash": h1.upper(),
+                    "fileIdx": 4,
+                    "sources": ["tracker:udp://tracker.example:1337/announce", "dht:" + h1],
+                    "behaviorHints": {"filename": "Show.S01E02.mkv", "videoSize": 1_550_000_000},
+                },
+                {
+                    "name": "MagnetOnly",
+                    "description": "Movie.2024.4K.mp4\nSeeds: 12  2.5 GB",
+                    "url": f"magnet:?xt=urn:btih:{h2}&dn=Movie",
+                },
+                {
+                    "name": "DirectHttp",
+                    "title": "Not a torrent stream",
+                    "url": "https://cdn.example/video.mp4",
+                },
+            ]
+        }
+        res = sources.parse_stremio_streams(payload, "MyAddon")
+        self.assertEqual(len(res), 2)
+        a, b = res
+        self.assertEqual(a["hash"], h1)
+        self.assertEqual((a["seeds"], a["bytes"], a["file_idx"]), (85, 1_550_000_000, 4))
+        self.assertEqual(a["file"], "Show.S01E02.mkv")
+        self.assertEqual(a["provider"], "MyAddon · FeedOne")
+        self.assertIn("tracker.example", a["magnet"])
+        self.assertIn("🇬🇧", a["langs"])
+        self.assertTrue(a["exact"])
+        self.assertEqual((b["hash"], b["seeds"], b["bytes"]), (h2, 12, 2_500_000_000))
+        fin = sources.finalize(res)
+        self.assertEqual(fin[0]["quality"], "1080p")  # inherited from stream name
+        self.assertTrue(fin[0]["hevc"])
+        self.assertEqual(fin[1]["quality"], "4K")
+        self.assertTrue(fin[1]["mp4"])
+
+    def test_addon_settings_hide_and_keep_url(self):
+        secret_url = "stremio://addon.example/token=supersecret/manifest.json"
+        s = state.save_settings({"addons": [{"name": "My Addon", "url": secret_url}]})
+        a = s["addons"][0]
+        self.assertNotIn("url", a)                                         # raw URL never sent back
+        self.assertTrue(a["url_set"] and a["id"].startswith("st-"))
+        self.assertEqual(a["url_masked"], "https://addon.example/…/manifest.json")
+        # Re-saving without url keeps the stored secret URL
+        state.save_settings({"addons": [{"id": a["id"], "name": "Renamed", "enabled": True}]})
+        full = state.settings(reveal=True)["addons"][0]
+        self.assertEqual((full["name"], full["url"]), ("Renamed", "https://addon.example/token=supersecret/manifest.json"))
+        with self.assertRaises(ValueError):
+            state.save_settings({"addons": [{"name": "Bad", "url": "ftp://nope"}]})
+        with self.assertRaises(ValueError):
+            state.save_settings({"addons": [{"name": "Empty", "url": ""}]})
+        state.save_settings({"addons": []})
+
+    def test_stremio_provider_routing_and_id_only_search(self):
+        h = "f" * 40
+        calls = []
+        old_get = sources.get_json
+        def fake_get(url, data=None, headers=None):
+            calls.append(url)
+            if url.endswith("/manifest.json"):
+                return {"id": "org.example.demo", "name": "Demo", "resources": ["stream"],
+                        "types": ["movie", "series"], "idPrefixes": ["tt", "kitsu"]}
+            return {"streams": [{"title": "Demo.1080p.mp4", "infoHash": h, "behaviorHints": {"videoSize": 500_000_000}}]}
+        sources.get_json = fake_get
+        sources.clear_cache()
+        try:
+            cfg = {"torznab": [], "sources": {},
+                   "addons": [{"id": "st-1", "name": "Demo", "url": "https://addon.example/cfg/manifest.json", "enabled": True}]}
+            # Text search raises IdOnlySources (not NoSources) when only Stremio addons are enabled
+            with self.assertRaises(sources.IdOnlySources):
+                sources.text_search("matrix", cfg)
+            # Movie lookup by IMDb ID
+            res, failed = sources.id_search("movie", "tt0133093", None, None, "The Matrix", cfg)
+            self.assertEqual((len(res), failed), (1, []))
+            self.assertIn("https://addon.example/cfg/stream/movie/tt0133093.json", calls)
+            # Series episode lookup
+            res, _ = sources.id_search("series", "tt0903747", 1, 2, "Show", cfg)
+            self.assertEqual(len(res), 1)
+            self.assertIn("https://addon.example/cfg/stream/series/tt0903747:1:2.json", calls)
+            # Anime falls back to 'series' stream type when manifest lists 'series' + 'kitsu' prefix
+            res, _ = sources.id_search("anime", "kitsu:12", None, 3, "Anime", cfg)
+            self.assertEqual(len(res), 1)
+            self.assertIn("https://addon.example/cfg/stream/series/kitsu:12:3.json", calls)
+            # Unmatched id prefix (tmdb:) is skipped cleanly without requesting stream
+            n_before = len(calls)
+            res, _ = sources.id_search("movie", "tmdb:999", None, None, "X", cfg)
+            self.assertEqual((res, len(calls)), ([], n_before))
+            # Disabling addon raises NoSources
+            cfg["addons"][0]["enabled"] = False
+            with self.assertRaises(sources.NoSources):
+                sources.text_search("matrix", cfg)
+        finally:
+            sources.get_json = old_get
+            sources.clear_cache()
 
 
 if __name__ == "__main__":

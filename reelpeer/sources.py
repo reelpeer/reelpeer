@@ -1,7 +1,10 @@
 """Torrent sources for Reelpeer. Reelpeer ships no site-specific sources: you bring your own.
 
-Two kinds of providers, both optional:
+Three kinds of providers, all optional:
 
+- **Stremio-compatible stream addons** (configured in Settings): any URL serving the open Stremio
+  addon HTTP protocol (`/manifest.json` + `/stream/<type>/<id>.json`) returning torrent `infoHash`
+  streams. Title pages ask by IMDb or Kitsu id.
 - **Torznab feeds** (configured in Settings): the standard search API of Jackett and Prowlarr.
   Title pages ask by IMDb id (t=movie / t=tvsearch with season+episode) and fall back to text search;
   the Search tab and anime use text search.
@@ -149,6 +152,202 @@ def torznab_provider(entry):
             "id_search": id_search, "text_search": text_search, "text_on_title_pages": True}
 
 
+# ---------------- Stremio addons ----------------
+
+FLAG_RE = re.compile("[\U0001F1E6-\U0001F1FF]{2}")
+SEEDS_RE = re.compile(r"(?:👤|🌱|\bseeds?\s*[:=]?|\bseeders?\s*[:=]?|\bS\s*:)\s*(\d+)", re.I)
+SOURCE_TAG_RE = re.compile(r"⚙️\s*([^\n]+)")
+QUAL_RE = re.compile(r"\b(2160p|4k|uhd|1080p|720p|480p)\b", re.I)
+_manifest_cache, _manifest_lock = {}, threading.Lock()
+MANIFEST_TTL = 1800  # 30 minutes
+
+
+def stremio_base_url(url):
+    """Normalize a Stremio addon manifest, configure, or base URL to its base URL."""
+    u = str(url or "").strip()
+    if u.lower().startswith("stremio://"):
+        u = "https://" + u[10:]
+    p = urllib.parse.urlsplit(u)
+    if p.scheme not in ("http", "https") or not p.netloc:
+        raise ValueError("The URL must start with http://, https://, or stremio://")
+    path = (p.path or "").rstrip("/")
+    low = path.lower()
+    if low.endswith("/manifest.json"):
+        path = path[:-14]
+    elif low.endswith("/configure"):
+        path = path[:-10]
+    path = path.rstrip("/")
+    return urllib.parse.urlunsplit((p.scheme, p.netloc, path, "", ""))
+
+
+def _manifest_stream_caps(manifest):
+    """Extract stream resource capabilities from a Stremio manifest dict, or None if unsupported."""
+    if not isinstance(manifest, dict):
+        return None
+    resources = manifest.get("resources")
+    if not isinstance(resources, list):
+        return None
+    stream_res = None
+    for r in resources:
+        if r == "stream":
+            stream_res = {}
+            break
+        if isinstance(r, dict) and r.get("name") == "stream":
+            stream_res = r
+            break
+    if stream_res is None:
+        return None
+    raw_types = stream_res.get("types") if isinstance(stream_res.get("types"), list) else manifest.get("types")
+    types = [str(t).strip().lower() for t in (raw_types or []) if isinstance(t, str) and t.strip()]
+    raw_pref = stream_res.get("idPrefixes") if "idPrefixes" in stream_res else manifest.get("idPrefixes")
+    prefixes = [str(x) for x in raw_pref if isinstance(x, str) and x] if isinstance(raw_pref, list) else None
+    return {"types": types, "id_prefixes": prefixes}
+
+
+def stremio_manifest(url):
+    """Fetch and validate a Stremio addon's /manifest.json. Returns metadata dict or raises."""
+    base = stremio_base_url(url)
+    m = get_json(base + "/manifest.json")
+    if not isinstance(m, dict) or not m.get("id") or not m.get("name"):
+        raise RuntimeError("Not a valid Stremio addon manifest")
+    caps = _manifest_stream_caps(m)
+    if caps is None:
+        offered = []
+        for r in (m.get("resources") or []):
+            rn = r if isinstance(r, str) else (r.get("name") if isinstance(r, dict) else "")
+            rn = str(rn or "").strip()
+            if rn and rn not in offered:
+                offered.append(rn)
+        if offered:
+            raise RuntimeError(f"Addon provides {', '.join(offered)} only (no streams)")
+        raise RuntimeError("Addon does not provide streams")
+    info = {
+        "id": str(m["id"]),
+        "name": str(m["name"]).strip()[:60],
+        "version": str(m.get("version") or "").strip()[:30],
+        "types": caps["types"],
+        "id_prefixes": caps["id_prefixes"],
+    }
+    with _manifest_lock:
+        _manifest_cache[base] = (time.time(), caps)
+    return info
+
+
+def _addon_caps(base):
+    now = time.time()
+    with _manifest_lock:
+        hit = _manifest_cache.get(base)
+        if hit and now - hit[0] < MANIFEST_TTL:
+            return hit[1]
+    try:
+        info = stremio_manifest(base)
+        return {"types": info["types"], "id_prefixes": info["id_prefixes"]}
+    except Exception:
+        with _manifest_lock:
+            _manifest_cache[base] = (now - MANIFEST_TTL + 60, None)  # brief negative cache
+        return None
+
+
+def parse_stremio_streams(payload, label):
+    """Convert a Stremio /stream/<type>/<id>.json response into Reelpeer torrent results."""
+    streams = payload.get("streams") if isinstance(payload, dict) else (payload if isinstance(payload, list) else [])
+    if not isinstance(streams, list):
+        return []
+    out = []
+    for s in streams:
+        if not isinstance(s, dict):
+            continue
+        ih = str(s.get("infoHash") or "").strip().lower()
+        raw_url = str(s.get("url") or "").strip()
+        if not HASH_RE.match(ih):
+            if raw_url.startswith("magnet:"):
+                m = re.search(r"btih:([0-9a-fA-F]{40})", raw_url)
+                ih = m.group(1).lower() if m else ""
+            else:
+                ih = ""
+        if not HASH_RE.match(ih):
+            continue
+        desc = str(s.get("title") or s.get("description") or "").strip()
+        lines = [ln.strip() for ln in desc.splitlines() if ln.strip()]
+        sname = str(s.get("name") or "").strip()
+        bh = s.get("behaviorHints") if isinstance(s.get("behaviorHints"), dict) else {}
+        fname = str(bh.get("filename") or "").strip()
+        title = lines[0] if lines else (fname or sname or ih)
+        if sname and not QUAL_RE.search(title + " " + fname):
+            qm = QUAL_RE.search(sname)
+            if qm:
+                title = f"{title} [{qm.group(1)}]"
+        size = _int(bh.get("videoSize"))
+        if not size:
+            size = parse_size(desc) or parse_size(sname)
+        sm = SEEDS_RE.search(desc)
+        seeds = int(sm.group(1)) if sm else 0
+        trackers = [x[8:] for x in (s.get("sources") or []) if isinstance(x, str) and x.startswith("tracker:")][:8]
+        magnet = raw_url if raw_url.startswith("magnet:") else magnet_for(ih, title, trackers or None)
+        src_m = SOURCE_TAG_RE.search(desc)
+        prov = f"{label} · {src_m.group(1).strip()}" if src_m else label
+        langs = sorted(set(FLAG_RE.findall(desc + " " + sname)))
+        rec = {
+            "title": title,
+            "hash": ih,
+            "magnet": magnet,
+            "seeds": seeds,
+            "peers": 0,
+            "bytes": size,
+            "provider": prov,
+            "langs": langs,
+            "exact": True,
+        }
+        if s.get("fileIdx") is not None:
+            try:
+                rec["file_idx"] = int(s["fileIdx"])
+            except (TypeError, ValueError):
+                pass
+        if fname:
+            rec["file"] = fname
+        out.append(rec)
+    return out
+
+
+def stremio_provider(entry):
+    base = stremio_base_url(entry["url"])
+    label = entry.get("name") or "Addon"
+
+    def id_search(kind, mid, season, episode):
+        if not mid:
+            return None
+        caps = _addon_caps(base)
+        types = caps["types"] if caps and caps.get("types") else None
+        prefixes = caps["id_prefixes"] if caps else None
+        if prefixes and not any(mid.startswith(p) for p in prefixes):
+            return None
+        if kind == "movie":
+            if types and "movie" not in types:
+                return None
+            stype, sid = "movie", mid
+        elif kind == "series":
+            if season is None or episode is None or (types and "series" not in types):
+                return None
+            stype, sid = "series", f"{mid}:{int(season)}:{int(episode)}"
+        elif kind == "anime":
+            if types:
+                if "anime" in types:
+                    stype = "anime"
+                elif "series" in types:
+                    stype = "series"
+                else:
+                    return None
+            else:
+                stype = "anime"
+            sid = f"{mid}:{int(episode)}" if episode is not None else mid
+        else:
+            return None
+        url = f"{base}/stream/{stype}/{urllib.parse.quote(sid, safe=':')}.json"
+        return parse_stremio_streams(get_json(url), label)
+
+    return {"id": entry["id"], "label": label, "origin": "stremio", "id_search": id_search}
+
+
 # ---------------- plugin ----------------
 
 _plugin_cache = {}
@@ -171,8 +370,9 @@ def plugin_providers():
 
 
 def providers(settings):
-    """Enabled providers: Torznab feeds from settings + plugin providers (switchable in settings)."""
-    out = [torznab_provider(t) for t in settings.get("torznab") or [] if t.get("enabled", True) and t.get("url")]
+    """Enabled providers: Stremio addons + Torznab feeds from settings + plugin providers."""
+    out = [stremio_provider(a) for a in settings.get("addons") or [] if a.get("enabled", True) and a.get("url")]
+    out += [torznab_provider(t) for t in settings.get("torznab") or [] if t.get("enabled", True) and t.get("url")]
     enabled = settings.get("sources") or {}
     out += [p for p in plugin_providers() if enabled.get(p["id"], True)]
     return out
@@ -180,8 +380,9 @@ def providers(settings):
 
 def catalog(settings):
     """All known providers (enabled or not), for the Settings page."""
+    st = [{"id": a["id"], "label": a.get("name") or "Addon", "origin": "stremio"} for a in settings.get("addons") or []]
     tz = [{"id": t["id"], "label": t.get("name") or "Torznab", "origin": "torznab"} for t in settings.get("torznab") or []]
-    return tz + [{"id": p["id"], "label": p.get("label") or p["id"], "origin": "plugin"} for p in plugin_providers()]
+    return st + tz + [{"id": p["id"], "label": p.get("label") or p["id"], "origin": "plugin"} for p in plugin_providers()]
 
 
 # ---------------- merge ----------------
@@ -196,7 +397,9 @@ def finalize(results):
             m["bytes"] = m["bytes"] or r.get("bytes", 0)
             if r["provider"] not in m["providers"]:
                 m["providers"].append(r["provider"])
-            for k in ("file_idx", "file", "langs", "exact", "mp4"):
+            if r.get("file_idx") is not None and m.get("file_idx") is None:
+                m["file_idx"] = r["file_idx"]
+            for k in ("file", "langs", "exact", "mp4"):
                 if r.get(k) and not m.get(k):
                     m[k] = r[k]
             continue
@@ -245,6 +448,11 @@ class NoSources(Exception):
     pass
 
 
+class IdOnlySources(Exception):
+    """Raised on text search when enabled providers only support ID lookups (e.g. Stremio addons)."""
+    pass
+
+
 CACHE_TTL = 300   # 5 minutes
 _scache, _scache_lock = {}, threading.Lock()
 
@@ -252,14 +460,17 @@ _scache, _scache_lock = {}, threading.Lock()
 def clear_cache():
     with _scache_lock:
         _scache.clear()
+    with _manifest_lock:
+        _manifest_cache.clear()
 
 
 def _prov_sig(settings):
     """Cache-key signature of currently enabled providers (invalidates automatically when feeds change)."""
+    st = tuple((a.get("id"), a.get("url")) for a in settings.get("addons") or [] if a.get("enabled", True) and a.get("url"))
     tz = tuple((t.get("id"), t.get("url")) for t in settings.get("torznab") or [] if t.get("enabled", True) and t.get("url"))
     en = settings.get("sources") or {}
     pl = tuple(p["id"] for p in plugin_providers() if en.get(p["id"], True))
-    return (tz, pl)
+    return (st, tz, pl)
 
 
 def _cache_get(key):
@@ -301,9 +512,12 @@ def _iter_jobs(jobs, cache_key=None):
 
 
 def iter_text_search(q, settings, kind=None):
-    provs = [p for p in providers(settings) if p.get("text_search")]
-    if not provs:
+    all_provs = providers(settings)
+    if not all_provs:
         raise NoSources()
+    provs = [p for p in all_provs if p.get("text_search")]
+    if not provs:
+        raise IdOnlySources()
     ck = ("text", q.strip().lower(), kind or "", _prov_sig(settings))
     hit = _cache_get(ck)
     if hit is not None:

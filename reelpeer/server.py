@@ -2,7 +2,7 @@
 """Reelpeer: browse, search and stream torrents from any browser.
 
 - Catalogue: Cinemeta (movies/TV) + Kitsu (anime)            -> catalog.py
-- Sources:   user-supplied Torznab feeds + optional local plugin -> sources.py
+- Sources:   user-supplied Stremio addons, Torznab feeds + optional local plugin -> sources.py
 - Engine:    TorrServer (RAM ring buffer) or rqbit (disk)    -> engine.py
 - MKV for Safari: on-the-fly HLS via ffmpeg                   -> hls.py
 - Settings, watchlist, watch progress, torrent context       -> state.py (JSON on disk)
@@ -45,7 +45,7 @@ HASH_RE = re.compile(r"^[0-9a-f]{40}$")
 human = sources.human
 PREBUFFER_HEAD = 12 * 1024 * 1024   # first 12 MB of the file
 PREBUFFER_TAIL = 2 * 1024 * 1024    # and the last 2 MB (MP4 index often lives at the end)
-FEATURES = ["streams", "settings", "progress", "watchlist", "prebuffer", "users", "upnext", "hls_seek", "live_search", "files", "tmdb", "prefs_per_user", "pin", "maturity", "tracks", "avatars"]
+FEATURES = ["streams", "settings", "progress", "watchlist", "prebuffer", "users", "upnext", "hls_seek", "live_search", "files", "tmdb", "prefs_per_user", "pin", "maturity", "tracks", "avatars", "stremio_addons"]
 COOKIE = "rp_user"          # active profile cookie ('u-xxxx' or 'u-xxxx.<pin_ver>' when PIN-locked)
 
 
@@ -64,12 +64,15 @@ except OSError:
 
 # ---------- search ----------
 
-NO_SOURCES = "No sources set up yet. Add a Torznab feed (Jackett or Prowlarr) in Settings."
+NO_SOURCES = "No sources set up yet. Add a Stremio-compatible addon URL or Torznab feed in Settings."
+ID_ONLY_SOURCES = "Pick a title above to see streams. Your configured addons look up streams by title ID; add a Torznab feed for direct release search."
 
 
 def search(q):
     try:
         res, failed = sources.text_search(q, state.settings(reveal=True))
+    except sources.IdOnlySources:
+        return []
     except sources.NoSources as e:
         raise EngineError(NO_SOURCES) from e
     except RuntimeError as e:
@@ -145,6 +148,20 @@ def test_source(body):
     except Exception as e:  # network, auth, not a Torznab endpoint...
         raise EngineError(f"Not working: {str(e)[:150]}") from e
     return {"ok": True, "title": title}
+
+
+def test_addon(body):
+    """Check a Stremio-compatible addon manifest URL (empty URL = the stored one for that addon)."""
+    url = state.normalize_addon_url(body.get("url"))
+    if not url and body.get("id"):
+        url = next((a.get("url", "") for a in state.settings(reveal=True)["addons"] if a["id"] == body["id"]), "")
+    if not url.startswith(("http://", "https://")):
+        raise ValueError("The URL must start with http://, https://, or stremio://")
+    try:
+        info = sources.stremio_manifest(url)
+    except Exception as e:  # network, invalid manifest, non-stream addon...
+        raise EngineError(f"Not working: {str(e)[:150]}") from e
+    return {"ok": True, "name": info["name"], "version": info["version"], "types": info["types"]}
 
 
 # ---------- engine ----------
@@ -625,6 +642,11 @@ class Handler(BaseHTTPRequestHandler):
                 push({"done": done, "total": total, "results": res, "failed": failed, "final": done >= total})
             if last is None:
                 push({"done": 0, "total": 0, "results": [], "failed": [], "final": True})
+        except sources.IdOnlySources:
+            try:
+                push({"results": [], "failed": [], "id_only": True, "message": ID_ONLY_SOURCES, "final": True})
+            except OSError:
+                pass
         except sources.NoSources:
             try:
                 push({"results": [], "failed": [], "no_sources": True, "message": NO_SOURCES, "final": True})
@@ -808,6 +830,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.guard(lambda: {"prefs": state.save_user_prefs(self.need()["id"], body)})
         if u.path == "/api/sources/test":
             return self.guard(lambda: (self.need(admin=True), test_source(body))[1])
+        if u.path == "/api/addons/test":
+            return self.guard(lambda: (self.need(admin=True), test_addon(body))[1])
         if u.path == "/api/tmdb/test":
             return self.guard(lambda: (self.need(admin=True), test_tmdb(body))[1])
         # ---- profiles ----

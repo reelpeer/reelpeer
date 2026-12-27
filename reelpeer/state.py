@@ -11,6 +11,7 @@ import os
 import re
 import threading
 import time
+import urllib.parse
 
 PATH = os.path.expanduser(os.environ.get("STATE_FILE", "~/.local/share/reelpeer/state.json"))
 QUALITIES = ("4K", "1080p", "720p", "SD")
@@ -30,6 +31,7 @@ DEFAULTS = {
     },
     "sources": {},                 # provider id -> enabled (plugin providers; default on)
     "torznab": [],                 # [{id, name, url, apikey, enabled}] user-supplied Torznab feeds
+    "addons": [],                  # [{id, name, url, enabled}] user-supplied Stremio-compatible addon URLs
     "tmdb": {"apikey": "", "enabled": False},  # optional TMDB key (server-side secret)
     "cleanup": {
         "enabled": True,
@@ -85,22 +87,79 @@ def _num(v, lo, hi, default):
         return default
 
 
+def normalize_addon_url(url):
+    """Trim and normalize a Stremio-compatible addon URL (supports stremio:// -> https://)."""
+    u = str(url or "").strip()
+    if u.lower().startswith("stremio://"):
+        u = "https://" + u[10:]
+    return u
+
+
+def mask_addon_url(url):
+    """Return a safe display form of an addon URL without any embedded config path, query, or auth."""
+    u = normalize_addon_url(url)
+    if not u:
+        return ""
+    p = urllib.parse.urlsplit(u)
+    if not p.scheme or not p.hostname:
+        return ""
+    host = f"{p.hostname}:{p.port}" if p.port else p.hostname
+    path = p.path or ""
+    if path.lower().endswith("/manifest.json"):
+        path = path[:-14]
+    has_secret_parts = bool(path.strip("/") or p.query or p.username or p.password)
+    return f"{p.scheme}://{host}/…/manifest.json" if has_secret_parts else f"{p.scheme}://{host}/manifest.json"
+
+
 def settings(reveal=False):
-    """Settings for the UI. API keys are never sent back (only whether one is set), unless reveal."""
+    """Settings for the UI. Secrets (API keys, configured addon URLs) stay server-side unless reveal."""
     with _lock:
         d = _load()
         tz = [dict({k: t.get(k) for k in ("id", "name", "url", "enabled")},
                    **({"apikey": t.get("apikey", "")} if reveal else {"apikey_set": bool(t.get("apikey"))}))
               for t in d.get("torznab") or []]
+        ad = [dict({k: a.get(k) for k in ("id", "name", "enabled")},
+                   **({"url": a.get("url", "")} if reveal else {
+                       "url_set": bool(a.get("url")),
+                       "url_masked": mask_addon_url(a.get("url", "")),
+                   }))
+              for a in d.get("addons") or []]
         tm = d.get("tmdb") or {}
         tmdb = {"enabled": bool(tm.get("enabled")),
                 **({"apikey": tm.get("apikey", "")} if reveal else {"apikey_set": bool(tm.get("apikey"))})}
         return {"prefs": copy.deepcopy(d["prefs"]), "sources": copy.deepcopy(d["sources"]),
-                "cleanup": copy.deepcopy(d["cleanup"]), "torznab": tz, "tmdb": tmdb}
+                "cleanup": copy.deepcopy(d["cleanup"]), "torznab": tz, "addons": ad, "tmdb": tmdb}
 
 
 SOURCE_ID_RE = re.compile(r"^[a-z0-9][a-z0-9:_-]{0,40}$")
 URL_RE = re.compile(r"^https?://[^\s]{3,500}$")
+ADDON_URL_RE = re.compile(r"^https?://[^\s]{3,2000}$")
+
+
+def _clean_addons(new_list, old_list):
+    """Validate Stremio-compatible addon URLs from the UI. Empty/missing url keeps the stored one."""
+    old = {a.get("id"): a for a in old_list or []}
+    out, seen = [], set()
+    for i, a in enumerate(new_list[:20] if isinstance(new_list, list) else []):
+        if not isinstance(a, dict):
+            continue
+        aid = str(a.get("id") or "")
+        if not aid.startswith("st-") or aid in seen:
+            aid = "st-" + os.urandom(4).hex()
+        seen.add(aid)
+        raw_url = normalize_addon_url(a.get("url"))
+        if raw_url:
+            if not ADDON_URL_RE.match(raw_url):
+                raise ValueError(f"Addon {i + 1}: the URL must start with http://, https://, or stremio://")
+            url = raw_url
+        else:
+            url = (old.get(aid) or {}).get("url", "")
+            if not url:
+                raise ValueError(f"Addon {i + 1}: enter a manifest.json URL")
+        host = urllib.parse.urlsplit(url).hostname or "Addon"
+        name = (str(a.get("name") or "").strip() or host)[:60]
+        out.append({"id": aid, "name": name, "url": url, "enabled": a.get("enabled", True) is not False})
+    return out
 
 
 def _clean_torznab(new_list, old_list):
@@ -153,6 +212,8 @@ def save_settings(new):
                 d["sources"][k] = v
         if "torznab" in new:
             d["torznab"] = _clean_torznab(new.get("torznab"), d.get("torznab"))
+        if "addons" in new:
+            d["addons"] = _clean_addons(new.get("addons"), d.get("addons"))
         if isinstance(new.get("tmdb"), dict):
             tm = d.setdefault("tmdb", {"apikey": "", "enabled": False})
             nt = new["tmdb"]

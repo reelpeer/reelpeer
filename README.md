@@ -4,9 +4,10 @@ A self-hosted, mobile-first web app to browse movies, TV and anime, find torrent
 indexers**, and stream them in the browser or VLC from a RAM ring buffer without saving video files
 to disk (with an optional disk-backed engine). It works well as an iPhone home-screen app.
 
-**Reelpeer doesn't include any torrent sites.** You connect it to sources you choose, usually a
-Torznab feed from your own [Jackett](https://github.com/Jackett/Jackett) or
-[Prowlarr](https://github.com/Prowlarr/Prowlarr). Use it for content you have the right to download.
+**Reelpeer doesn't include any torrent sites.** You connect it to sources you choose: any
+**Stremio-compatible stream addon** (`manifest.json` URL), a Torznab feed from your own
+[Jackett](https://github.com/Jackett/Jackett) or [Prowlarr](https://github.com/Prowlarr/Prowlarr),
+or an optional local Python plugin. Use it for content you have the right to download.
 
 ```mermaid
 flowchart TB
@@ -27,7 +28,7 @@ flowchart TB
     subgraph Backends["Metadata, Your Sources & Engine"]
         direction LR
         Cat["Catalogue: Cinemeta / TMDB + Kitsu"]
-        Src["Your Sources: Torznab + optional plugin"]
+        Src["Your Sources: Stremio addons / Torznab / plugin"]
         Eng["Engine: TorrServer RAM (:8090) or rqbit Disk (:3030)"]
     end
 
@@ -76,10 +77,12 @@ flowchart TB
   rating badges).
 - **Title pages**: plot, rating, age certification, cast, trailer; seasons and episodes for TV and
   anime, with watched and progress marks.
-- **Sources**: any number of Torznab feeds, set up in Settings with a Test button. Results stream in
-  progressively as each indexer answers and are cached for 5 minutes. Title pages ask your indexers
-  by IMDb id (`t=movie`, `t=tvsearch` with season and episode) and by name; anime and the Search tab
-  search by name. Results from all feeds are merged by infohash.
+- **Sources**: any number of **Stremio-compatible stream addons** (`manifest.json` URLs returning
+  torrent `infoHash` streams) and/or **Torznab feeds** (Jackett / Prowlarr), all configured in
+  Settings with a Test button (configured addon URLs and API keys stay server-side only). Results
+  stream in progressively as each source answers and are cached for 5 minutes. Title pages ask by
+  IMDb/Kitsu id (and by name for Torznab/plugins); the Search tab uses Torznab/plugins for direct
+  release search. Results from all sources are merged by infohash.
 - **Auto-play**: a ▶ Play button picks the best release by your profile's preferences (quality, 4K,
   size limits, minimum seeds, HEVC, CAM, English, prefer MP4, preferred anime release groups), with
   Resume and Next Episode auto-advance.
@@ -126,9 +129,12 @@ curl -O https://raw.githubusercontent.com/reelpeer/reelpeer/main/docker-compose.
 docker compose up -d
 ```
 
-Open `http://<server-ip>:8772`, go to **Settings → Sources → Add Torznab feed**, and paste a feed
-URL and API key from Jackett or Prowlarr (in Prowlarr: an indexer's *Copy Torznab URL*, the API key
-is under Settings → General). Press **Test**, then **Save settings**.
+Open `http://<server-ip>:8772`, go to **Settings → Sources**, and either:
+- **Add Stremio addon**: paste any Stremio-compatible stream addon `manifest.json` URL (`https://…`
+  or `stremio://…`), press **Test**, then **Save settings**; or
+- **Add Torznab feed**: paste a feed URL and API key from Jackett or Prowlarr (in Prowlarr: an
+  indexer's *Copy Torznab URL*, the API key is under Settings → General), press **Test**, then
+  **Save settings**.
 
 Only tiny metadata/state lives in named volumes (`torrserver-config` and `data`); video data stays
 in TorrServer's RAM cache. Only the web port and the torrent port (`TORRENT_PORT`, TCP+UDP) are
@@ -225,7 +231,7 @@ file inside a multi-file torrent), `exact` (found by id) and `mp4` (plays in the
 | `GET /api/media?id=&idx=` · `GET /api/sublive?sid=&off=` | probe duration/audio/subtitle tracks; poll live sidecar WebVTT cues |
 | `POST /api/prebuffer {id}` · `GET /api/prebuffer?id=` | pre-buffering |
 | `GET /api/now` · `POST /api/stop {id}` | active streams; stop removes from engine (and deletes files in `rqbit` mode) |
-| `GET/POST /api/settings` · `POST /api/prefs` · `POST /api/sources/test` · `POST /api/tmdb/test` | admin settings, per-profile playback prefs, feed/TMDB key tests (secrets are never returned) |
+| `GET/POST /api/settings` · `POST /api/prefs` · `POST /api/addons/test` · `POST /api/sources/test` · `POST /api/tmdb/test` | admin settings, per-profile playback prefs, addon/feed/TMDB tests (secrets are never returned) |
 | `GET /api/me` · `POST /api/me/avatar` · `GET /api/profiles` · `POST /api/session {id, pin?}` · `POST /api/session/end` | current profile, update own avatar, profile list, pick / leave a profile (cookie) |
 | `GET/POST /api/users` · `POST /api/users/update` · `POST /api/users/delete` | manage profiles, roles, maturity limits, and optional PINs (admin) |
 | `GET/POST /api/watchlist` · `GET/POST /api/progress` · `GET /api/upnext` · `GET /api/next` · `GET/POST /api/recent` | per-profile watchlist, watch progress, Up next, next episode, search history |
