@@ -179,8 +179,16 @@ def save_settings(new):
 ROLES = ("admin", "member")
 MATURITIES = ("all", "teen", "kids")
 NAME_RE = re.compile(r"^[^\x00-\x1f<>]{1,24}$")
+AVATAR_RE = re.compile(r"^[a-z0-9_-]{0,24}$")
 PIN_RE = re.compile(r"^\d{4,8}$")
 PIN_ITERS = 120_000
+
+
+def _clean_avatar(val):
+    s = str(val or "").strip().lower()
+    if not AVATAR_RE.match(s):
+        raise ValueError("Invalid avatar")
+    return s
 
 
 def _hash_pin(pin):
@@ -215,6 +223,7 @@ def _public_user(u):
         "created": u.get("created", 0),
         "maturity": u.get("maturity") if u.get("maturity") in MATURITIES else "all",
         "has_pin": bool(u.get("pin_hash")),
+        "avatar": u.get("avatar") or "",
     }
 
 
@@ -306,7 +315,7 @@ def _clean_name(name, d, skip_id=None):
     return name
 
 
-def create_user(name, role="member", maturity="all", pin=None):
+def create_user(name, role="member", maturity="all", pin=None, avatar=""):
     with _lock:
         d = _load()
         d.setdefault("users", [])
@@ -314,9 +323,10 @@ def create_user(name, role="member", maturity="all", pin=None):
         if len(d["users"]) >= 30:
             raise ValueError("At most 30 profiles")
         mat = maturity if maturity in MATURITIES else "all"
+        av = _clean_avatar(avatar)
         u = {"id": "u-" + os.urandom(5).hex(), "name": _clean_name(name, d),
              "role": "admin" if first else (role if role in ROLES else "member"),
-             "maturity": "all" if first else mat, "created": int(time.time())}
+             "maturity": "all" if first else mat, "avatar": av, "created": int(time.time())}
         if pin:
             u["pin_hash"] = _hash_pin(pin)
             u["pin_ver"] = os.urandom(8).hex()
@@ -331,7 +341,7 @@ def create_user(name, role="member", maturity="all", pin=None):
         return _public_user(u)
 
 
-def update_user(uid, name=None, role=None, maturity=None, pin=None, clear_pin=False):
+def update_user(uid, name=None, role=None, maturity=None, pin=None, clear_pin=False, avatar=None):
     with _lock:
         d = _load()
         u = next((x for x in d.get("users") or [] if x["id"] == uid), None)
@@ -349,6 +359,8 @@ def update_user(uid, name=None, role=None, maturity=None, pin=None, clear_pin=Fa
             if maturity not in MATURITIES:
                 raise ValueError("Unknown age limit")
             u["maturity"] = maturity
+        if avatar is not None:
+            u["avatar"] = _clean_avatar(avatar)
         if clear_pin:
             u.pop("pin_hash", None)
             u.pop("pin_ver", None)

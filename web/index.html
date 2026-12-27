@@ -132,13 +132,23 @@ select{font-family:inherit;font-weight:600;font-size:13px;min-height:34px;border
 .filters{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:2px 0 12px}
 .bsearch{margin:2px 0 10px}
 .more{width:100%;margin-top:14px}
-.sbtn.me{font-weight:700;font-size:17px;color:#fff;border:0}
+.sbtn.me{font-weight:700;font-size:17px;color:#fff;border:0;padding:0;overflow:hidden}
+.sbtn.me svg{width:68%;height:68%;display:block}
 .sbtn[hidden]{display:none}
 .ptitle{font-size:clamp(22px,6vw,28px);margin:18px 0 6px;letter-spacing:-.02em}
 .pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:14px;margin:16px 0}
 .pbtn{display:grid;justify-items:center;gap:8px;background:transparent;color:var(--ink);min-height:0;padding:10px 4px;border-radius:14px;font-weight:600;font-size:15px}
 .pbtn:hover{background:var(--card)}
-.pbtn .av{width:76px;height:76px;border-radius:20px;display:grid;place-items:center;font-size:32px;font-weight:700;color:#fff;position:relative}
+.pbtn .av{width:76px;height:76px;border-radius:20px;display:grid;place-items:center;font-size:32px;font-weight:700;color:#fff;position:relative;box-shadow:0 8px 22px rgba(0,0,0,.38)}
+.av svg{width:66%;height:66%;display:block}
+.avbtn{width:40px;height:40px;min-height:40px;padding:0;border-radius:11px;display:grid;place-items:center;font-weight:700;font-size:16px;color:#fff;border:2px solid transparent;flex:none;position:relative}
+.avbtn:hover{border-color:var(--accent)}
+.avbtn svg{width:66%;height:66%;display:block}
+.avgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:10px;margin:8px 0 6px}
+.avopt{display:grid;justify-items:center;gap:5px;padding:8px 4px;border-radius:14px;background:var(--bg2);border:1px solid var(--line);color:var(--mute);font-size:11px;font-weight:600;min-height:0}
+.avopt:hover{border-color:var(--accent);color:var(--ink)}
+.avopt.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,var(--bg2));color:var(--ink)}
+.avopt .av{width:52px;height:52px;border-radius:14px;display:grid;place-items:center;font-size:22px;font-weight:700;color:#fff}
 .pbtn .plock{position:absolute;right:-4px;bottom:-4px;width:24px;height:24px;border-radius:50%;background:var(--bg);border:1px solid var(--line);display:grid;place-items:center;color:var(--ink)}
 .pbtn .plock svg{width:13px;height:13px;display:block}
 .pbtn.cur .av{outline:3px solid var(--accent);outline-offset:3px}
@@ -255,7 +265,7 @@ select{font-family:inherit;font-weight:600;font-size:13px;min-height:34px;border
 .sheet.max .shead{flex:none;margin-bottom:6px}
 .sheet.max .shead h3{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sheet.max #sBody{flex:1;min-height:0;display:flex;flex-direction:column;align-items:stretch;justify-content:center}
-.sheet.max .vwrap{flex:1;min-height:0;width:100%;border-radius:0;display:flex;align-items:center;justify-content:center}
+.sheet.max .vwrap{aspect-ratio:auto;flex:1;min-height:0;max-height:none;width:100%;margin:0;border-radius:0;display:flex;align-items:center;justify-content:center}
 .sheet.max .hseek{flex:none;margin:6px 0 0;padding:0 2px}
 .sheet.max video{width:100%;height:100%;max-height:none;margin:0;border-radius:0;object-fit:contain}
 .vwrap{position:relative;width:100%;background:#000;border-radius:12px;overflow:hidden;margin-bottom:8px;user-select:none}
@@ -311,6 +321,15 @@ video{width:100%;max-height:58vh;background:#000;border-radius:12px;margin-botto
 .toast{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translate(-50%,calc(100% + 60px));visibility:hidden;background:var(--ink);color:var(--bg);padding:11px 15px;border-radius:12px;font-size:14px;font-weight:600;max-width:calc(100% - 28px);transition:transform .25s;z-index:9}
 .toast.on{transform:translate(-50%,0);visibility:visible}
 .toast.err{background:var(--bad);color:#fff}
+.splash{position:fixed;inset:0;z-index:20;background:var(--bg);background-image:radial-gradient(circle 540px at 50% 44%,color-mix(in srgb,var(--accent) 24%,transparent),transparent 70%);display:grid;place-items:center;transition:opacity .38s ease,transform .38s ease}
+.splash.off{opacity:0;transform:scale(1.04);pointer-events:none}
+.splash .spbox{display:grid;justify-items:center;gap:20px;padding:32px}
+.splash .spico{width:clamp(96px,14vw,136px);height:clamp(96px,14vw,136px);border-radius:clamp(24px,3vw,34px);box-shadow:0 18px 54px color-mix(in srgb,var(--accent) 42%,rgba(0,0,0,.65)),0 0 0 1px rgba(255,255,255,.12);animation:spb 1.8s ease-in-out infinite}
+.splash .spname{font-size:clamp(32px,4.5vw,48px);font-weight:800;letter-spacing:-.035em;color:var(--ink)}
+.splash .spbar{width:clamp(180px,24vw,260px);height:4px;border-radius:999px;background:rgba(255,255,255,.12);overflow:hidden;position:relative}
+.splash .spbar i{position:absolute;inset:0;width:46%;border-radius:999px;background:linear-gradient(90deg,transparent,var(--accent),#9ad0ff,transparent);animation:sps 1.05s cubic-bezier(.4,0,.2,1) infinite}
+@keyframes spb{0%,100%{transform:scale(1)}50%{transform:scale(1.045)}}
+@keyframes sps{0%{transform:translateX(-110%)}100%{transform:translateX(240%)}}
 .foot{font-size:12px;color:var(--mute);margin-top:28px;line-height:1.5}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media(hover:hover) and (pointer:fine){
@@ -365,9 +384,9 @@ video{width:100%;max-height:58vh;background:#000;border-radius:12px;margin-botto
   .hero h3{font-size:clamp(26px,2.7vw,36px)}
   .plot{max-width:82ch;font-size:15px}
   .setwrap{max-width:920px}
-  .panel{max-width:880px}
-  .sheet.playing .panel{max-width:1180px}
-  .sheet.playing .vwrap{max-height:76vh}
+  .sheet:not(.max) .panel,.fmodal .panel{max-width:880px}
+  .sheet.playing:not(.max) .panel{max-width:1180px}
+  .sheet.playing:not(.max) .vwrap{max-height:76vh}
 }
 @media(min-width:1100px){
   .eps{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
@@ -386,6 +405,11 @@ video{width:100%;max-height:58vh;background:#000;border-radius:12px;margin-botto
 </style>
 </head>
 <body>
+<div class="splash" id="splash" aria-label="Loading Reelpeer"><div class="spbox">
+  <img class="spico" src="/icon-512.png" alt="">
+  <div class="spname" id="spName">Reelpeer</div>
+  <div class="spbar"><i></i></div>
+</div></div>
 <div class="wrap">
   <header>
     <a href="#home" class="home" id="brand" aria-label="Home"><img class="logo" src="/icon.png" alt="" aria-hidden="true">
@@ -474,11 +498,13 @@ document.addEventListener("click",e=>{
 const safeImg=u=>/^https:\/\//.test(u||"")?u:"";
 let settings=null,progressMap={},cfg={name:"Reelpeer",key:"sb",note:""},nowList=[],playingId=null,sheetTimer=null,opts=null,route="";
 let upnextCache=null,wlCache=null;
-const catCache=new Map(),CAT_TTL=300000,panes={},previewMap=new Map();
+const catCache=new Map(),catPending=new Map(),CAT_TTL=300000,panes={},previewMap=new Map();
 let activePane=null;
 const catPeek=url=>{const hit=catCache.get(url);return hit&&Date.now()-hit.t<CAT_TTL?hit.d:null};
 const catGet=url=>{const hit=catPeek(url);if(hit)return Promise.resolve(hit);
-  return api(url).then(d=>{catCache.set(url,{d,t:Date.now()});if(catCache.size>80)catCache.delete(catCache.keys().next().value);return d})};
+  if(catPending.has(url))return catPending.get(url);
+  const p=api(url).then(d=>{catCache.set(url,{d,t:Date.now()});if(catCache.size>80)catCache.delete(catCache.keys().next().value);return d}).finally(()=>catPending.delete(url));
+  catPending.set(url,p);return p};
 const getPane=key=>{if(!panes[key]){const d=el("div");d.hidden=true;V().append(d);panes[key]={el:d,route:null,scrollY:0,io:null,style:null,restyle:null,mine:null}}return panes[key]};
 const showPane=(key,scrollY)=>{
   if(activePane&&panes[activePane]){panes[activePane].scrollY=window.scrollY;panes[activePane].el.hidden=true}
@@ -1078,15 +1104,23 @@ const viewBrowse=async(type,cat,genre)=>{const isS=cat==="search",C=catsOf(type)
     h.firstChild.textContent=`“${q}” in ${label}`;cnt.textContent="";more.hidden=true;grid.replaceChildren(...posterSkeletons(6));
     try{const got=await catGet(url);if(my!==seq)return;paintSearch(q,got)}
     catch(e){if(my===seq)grid.replaceChildren(el("div","empty",e.message))}};
-  const commit=q=>{const h2=`#browse/${type}/search/${encodeURIComponent(q)}`;try{history.replaceState(null,"",h2)}catch{}store.set("lastBrowse-"+type,h2);
+  const commit=q=>{const h2=`#browse/${type}/search/${encodeURIComponent(q)}`;try{history.replaceState(null,"",h2)}catch{}
     pane.route=`browse/${type}/search/${q}`;f.querySelectorAll(".chip.on").forEach(c=>c.classList.remove("on"));sel.remove();runSearch(q)};
-  let deb;inp.oninput=()=>{fld.classList.toggle("has",!!inp.value);clearTimeout(deb);const q=inp.value.trim();if(q.length>=2)deb=setTimeout(()=>commit(q),450)};
-  sf.onsubmit=e=>{e.preventDefault();clearTimeout(deb);const q=inp.value.trim();if(q){inp.blur();commit(q)}};
-  if(isS){const q=genre||"";inp.value=q;fld.classList.toggle("has",!!q);store.set("lastBrowse-"+type,location.hash);
+  let deb;
+  const resetBrowseSearch=()=>{clearTimeout(deb);inp.value="";fld.classList.remove("has")};
+  pane.resetSearch=resetBrowseSearch;
+  inp.oninput=()=>{fld.classList.toggle("has",!!inp.value);clearTimeout(deb);const q=inp.value.trim();
+    if(!q){if(pane.route&&pane.route.includes("/search/"))go(store.get("lastCat-"+type,`#browse/${type}`));return}
+    if(q.length>=2)deb=setTimeout(()=>commit(q),450)};
+  inp.onkeydown=e=>{if(e.key==="Escape"){e.preventDefault();resetBrowseSearch();inp.blur();
+    if(pane.route&&pane.route.includes("/search/"))go(store.get("lastCat-"+type,`#browse/${type}`))}};
+  inp.onblur=()=>{clearTimeout(deb);if(!pane.route||!pane.route.includes("/search/")){inp.value="";fld.classList.remove("has")}};
+  sf.onsubmit=e=>{e.preventDefault();clearTimeout(deb);const q=inp.value.trim();if(q){inp.blur();commit(q)}else if(pane.route&&pane.route.includes("/search/"))go(store.get("lastCat-"+type,`#browse/${type}`))};
+  if(isS){const q=genre||"";inp.value=q;fld.classList.toggle("has",!!q);
     if(q){const cached=catPeek(`/api/catalog?type=${type}&search=${encodeURIComponent(q)}`);if(cached){paintSearch(q,cached);pane.el.replaceChildren(wrap);showPane(type,0);return}
       pane.el.replaceChildren(wrap);showPane(type,0);await runSearch(q)}
-    else go(`#browse/${type}`);return}
-  store.set("lastCat-"+type,location.hash);store.set("lastBrowse-"+type,location.hash);
+    else go(store.get("lastCat-"+type,`#browse/${type}`));return}
+  store.set("lastCat-"+type,location.hash);
   const fillOpts=()=>{const list=((opts||{})[type]||{})[cat]||[];
     if(cat==="year"&&!genre)genre=list[0]||String(new Date().getFullYear());
     sel.replaceChildren();const o0=el("option",null,cat==="year"?"Year":"All genres");o0.value="";if(cat!=="year")sel.append(o0);
@@ -1334,8 +1368,45 @@ const homeMine=async box=>{
   if(sig(items,wl)!==drawnSig)paintMine(box,items,wl)};
 
 // ---------- profiles ----------
+const AVATARS=[
+  {id:"",label:"Initial",bg:null,svg:null},
+  {id:"cat",label:"Cat",bg:"linear-gradient(135deg,#ff7a3d,#e63946)",svg:'<svg viewBox="0 0 32 32" fill="none"><path d="M7 13L9 6l5 4h4l5-4 2 7c1 3 1 8-2 11-2 2-5 3-7 3s-5-1-7-3c-3-3-3-8-2-11z" fill="#fff"/><circle cx="12.5" cy="17" r="1.7" fill="#2b1919"/><circle cx="19.5" cy="17" r="1.7" fill="#2b1919"/><path d="M14.5 20.5L16 22l1.5-1.5" stroke="#e63946" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>'},
+  {id:"fox",label:"Fox",bg:"linear-gradient(135deg,#ff9f1c,#d62828)",svg:'<svg viewBox="0 0 32 32" fill="none"><path d="M6 7l6 5h8l6-5-1 11-9 8-9-8L6 7z" fill="#fff"/><path d="M9 18l7 8 7-8-4-2h-6l-4 2z" fill="#ffe8d6"/><circle cx="12.5" cy="16" r="1.6" fill="#2b1919"/><circle cx="19.5" cy="16" r="1.6" fill="#2b1919"/><circle cx="16" cy="21.5" r="1.8" fill="#2b1919"/></svg>'},
+  {id:"panda",label:"Panda",bg:"linear-gradient(135deg,#2ec4b6,#0f766e)",svg:'<svg viewBox="0 0 32 32" fill="none"><circle cx="9.5" cy="9.5" r="3.6" fill="#1b2430"/><circle cx="22.5" cy="9.5" r="3.6" fill="#1b2430"/><circle cx="16" cy="17.5" r="9.5" fill="#fff"/><ellipse cx="12.2" cy="16.8" rx="2.6" ry="3.1" transform="rotate(-14 12.2 16.8)" fill="#1b2430"/><ellipse cx="19.8" cy="16.8" rx="2.6" ry="3.1" transform="rotate(14 19.8 16.8)" fill="#1b2430"/><circle cx="12.6" cy="16.3" r="1" fill="#fff"/><circle cx="19.4" cy="16.3" r="1" fill="#fff"/><ellipse cx="16" cy="20.6" rx="1.8" ry="1.2" fill="#1b2430"/></svg>'},
+  {id:"owl",label:"Owl",bg:"linear-gradient(135deg,#6366f1,#4338ca)",svg:'<svg viewBox="0 0 32 32" fill="none"><path d="M8 9l4 3h8l4-3v9a8 8 0 0 1-16 0V9z" fill="#fff"/><circle cx="12.5" cy="16.5" r="3.4" fill="#312e81"/><circle cx="19.5" cy="16.5" r="3.4" fill="#312e81"/><circle cx="12.5" cy="16.5" r="1.5" fill="#fde047"/><circle cx="19.5" cy="16.5" r="1.5" fill="#fde047"/><path d="M14.5 20.5L16 23l1.5-2.5z" fill="#f59e0b"/></svg>'},
+  {id:"bunny",label:"Bunny",bg:"linear-gradient(135deg,#fb7185,#db2777)",svg:'<svg viewBox="0 0 32 32" fill="none"><ellipse cx="12.2" cy="9.5" rx="2.5" ry="6" fill="#fff"/><ellipse cx="19.8" cy="9.5" rx="2.5" ry="6" fill="#fff"/><circle cx="16" cy="19.5" r="8" fill="#fff"/><circle cx="13" cy="18.5" r="1.5" fill="#2b1919"/><circle cx="19" cy="18.5" r="1.5" fill="#2b1919"/><circle cx="16" cy="21" r="1.3" fill="#f43f5e"/></svg>'},
+  {id:"bear",label:"Bear",bg:"linear-gradient(135deg,#d97706,#92400e)",svg:'<svg viewBox="0 0 32 32" fill="none"><circle cx="9.5" cy="10" r="3.6" fill="#fff"/><circle cx="22.5" cy="10" r="3.6" fill="#fff"/><circle cx="16" cy="18" r="9.2" fill="#fff"/><ellipse cx="16" cy="20.5" rx="4.2" ry="3.2" fill="#fde68a"/><circle cx="12.5" cy="16" r="1.5" fill="#2b1919"/><circle cx="19.5" cy="16" r="1.5" fill="#2b1919"/><ellipse cx="16" cy="19.3" rx="1.7" ry="1.2" fill="#2b1919"/></svg>'},
+  {id:"alien",label:"Alien",bg:"linear-gradient(135deg,#34d399,#059669)",svg:'<svg viewBox="0 0 32 32" fill="none"><path d="M16 6c6 0 10 4.5 10 10.2C26 21.5 20.8 27 16 27S6 21.5 6 16.2C6 10.5 10 6 16 6z" fill="#fff"/><ellipse cx="12.2" cy="16.8" rx="3" ry="2" transform="rotate(24 12.2 16.8)" fill="#064e3b"/><ellipse cx="19.8" cy="16.8" rx="3" ry="2" transform="rotate(-24 19.8 16.8)" fill="#064e3b"/><path d="M13.5 22c1.6 1 3.4 1 5 0" stroke="#064e3b" stroke-width="1.6" stroke-linecap="round"/></svg>'},
+  {id:"robot",label:"Robot",bg:"linear-gradient(135deg,#38bdf8,#2563eb)",svg:'<svg viewBox="0 0 32 32" fill="none"><line x1="16" y1="5" x2="16" y2="10" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><circle cx="16" cy="5" r="2" fill="#fde047"/><rect x="7" y="10" width="18" height="15" rx="4.5" fill="#fff"/><circle cx="12.5" cy="16.8" r="2" fill="#1d4ed8"/><circle cx="19.5" cy="16.8" r="2" fill="#1d4ed8"/><rect x="12" y="21" width="8" height="2" rx="1" fill="#1d4ed8"/></svg>'},
+  {id:"ghost",label:"Ghost",bg:"linear-gradient(135deg,#a78bfa,#6d28d9)",svg:'<svg viewBox="0 0 32 32" fill="none"><path d="M8 26V15a8 8 0 0 1 16 0v11l-3.2-2.4-2.4 2.4-2.4-2.4-2.4 2.4-2.4-2.4L8 26z" fill="#fff"/><circle cx="13" cy="15.5" r="1.8" fill="#4c1d95"/><circle cx="19" cy="15.5" r="1.8" fill="#4c1d95"/></svg>'},
+  {id:"astro",label:"Astro",bg:"linear-gradient(135deg,#3b82f6,#1e1b4b)",svg:'<svg viewBox="0 0 32 32" fill="none"><circle cx="16" cy="16" r="10" fill="#fff"/><rect x="9.5" y="11" width="13" height="9.5" rx="4.7" fill="#0f172a"/><path d="M12.5 14c1.2-1 2.8-1.2 4.2-.8" stroke="#60a5fa" stroke-width="1.8" stroke-linecap="round"/></svg>'},
+  {id:"crown",label:"Royal",bg:"linear-gradient(135deg,#fbbf24,#d97706)",svg:'<svg viewBox="0 0 32 32" fill="none"><path d="M5 23L7.5 10l5 5.5L16 8l3.5 7.5 5-5.5L27 23H5z" fill="#fff"/><rect x="6" y="24" width="20" height="2.4" rx="1.2" fill="#fff"/></svg>'},
+  {id:"cinema",label:"Cinema",bg:"linear-gradient(135deg,#f43f5e,#9f1239)",svg:'<svg viewBox="0 0 32 32" fill="none"><rect x="6" y="12" width="20" height="13" rx="2.5" fill="#fff"/><path d="M6 12l20-3.5-1-3.5L5.2 8.5 6 12z" fill="#ffe4e6"/><path d="M14 15.5l6 3.5-6 3.5v-7z" fill="#be123c"/></svg>'},
+  {id:"gamepad",label:"Gamer",bg:"linear-gradient(135deg,#c084fc,#9333ea)",svg:'<svg viewBox="0 0 32 32" fill="none"><path d="M9 11h14a5 5 0 0 1 4.8 6.3l-1.2 4.4a3 3 0 0 1-5.1 1.2L19.5 21h-7l-2 1.9a3 3 0 0 1-5.1-1.2L4.2 17.3A5 5 0 0 1 9 11z" fill="#fff"/><path d="M10.5 14.5v4M8.5 16.5h4" stroke="#7e22ce" stroke-width="2" stroke-linecap="round"/><circle cx="20.5" cy="15.5" r="1.2" fill="#7e22ce"/><circle cx="22.8" cy="17.5" r="1.2" fill="#7e22ce"/></svg>'},
+  {id:"rocket",label:"Rocket",bg:"linear-gradient(135deg,#60a5fa,#1d4ed8)",svg:'<svg viewBox="0 0 32 32" fill="none"><path d="M16 5c4.5 2.5 7 7.5 7 13l-3 3h-8l-3-3c0-5.5 2.5-10.5 7-13z" fill="#fff"/><circle cx="16" cy="14" r="2.6" fill="#1d4ed8"/><path d="M9 18l-3 4 4 1M23 18l3 4-4 1M14 23l2 4 2-4" fill="#fde047"/></svg>'},
+  {id:"music",label:"Music",bg:"linear-gradient(135deg,#2dd4bf,#0f766e)",svg:'<svg viewBox="0 0 32 32" fill="none"><path d="M7 18v-2a9 9 0 0 1 18 0v2" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/><rect x="5" y="16" width="4.5" height="8" rx="2.2" fill="#fff"/><rect x="22.5" y="16" width="4.5" height="8" rx="2.2" fill="#fff"/></svg>'},
+  {id:"star",label:"Star",bg:"linear-gradient(135deg,#f59e0b,#ef4444)",svg:'<svg viewBox="0 0 32 32" fill="none"><path d="M16 5l3.2 6.8 7.5 1-5.5 5.2 1.4 7.4L16 21.8 9.4 25.4l1.4-7.4-5.5-5.2 7.5-1L16 5z" fill="#fff"/></svg>'},
+];
+const AV_MAP=Object.fromEntries(AVATARS.map(a=>[a.id,a]));
 const avatarColor=n=>{let h=0;for(const c of n||"?")h=(h*31+c.charCodeAt(0))%360;return `hsl(${h} 55% 42%)`};
-const avatar=n=>{const a=el("span","av",(n||"?").trim().charAt(0).toUpperCase());a.style.background=avatarColor(n);return a};
+const fillAvatar=(node,name,avId)=>{const av=avId&&AV_MAP[avId]&&AV_MAP[avId].svg?AV_MAP[avId]:null;
+  if(av){node.style.background=av.bg;node.innerHTML=av.svg}
+  else{node.style.background=avatarColor(name);node.textContent=(name||"?").trim().charAt(0).toUpperCase()}};
+const avatar=(u)=>{const name=typeof u==="string"?u:(u&&u.name)||"?";const avId=typeof u==="object"&&u?u.avatar||"":"";
+  const a=el("span","av");fillAvatar(a,name,avId);return a};
+const syncMeBtn=()=>{const b=$("meBtn");if(!me){b.hidden=true;return}
+  b.hidden=false;fillAvatar(b,me.name,me.avatar||"");b.title=`${me.name}: switch profile`;b.onclick=()=>go("#profiles")};
+const openAvatarPicker=(u,onPick)=>{
+  const cur=u.avatar||"";
+  const grid=el("div","avgrid");
+  AVATARS.forEach(a=>{
+    const o=btn("","avopt"+(cur===a.id?" on":""),async()=>{
+      try{await onPick(a.id);closeSheet()}
+      catch(e){toast(e.message,true)}});
+    o.textContent="";
+    const prev=el("span","av");fillAvatar(prev,u.name,a.id);
+    o.append(prev,el("span",null,a.label));grid.append(o)});
+  openSheet(`Choose avatar for ${u.name}`,[el("p",null,"Pick a character or keep your initial letter."),grid],[])};
 const matLabel=m=>m==="kids"?"Kids":m==="teen"?"Teen":"";
 const openPinPad=(title,desc,submitLabel,onSubmit,extraBtns)=>{
   let val="",busy=false;
@@ -1371,13 +1442,13 @@ const viewProfiles=async()=>{const pane=getPane("sub"),wrap=el("div");pane.el.re
     wrap.replaceChildren(el("h1","ptitle","Welcome to "+cfg.name),el("p",null,"Create your profile to start. It becomes the admin profile; you can add others later in Settings."),f);
     inp.focus();return}
   const g=el("div","pgrid");list.forEach(u=>{const b=btn("","pbtn"+(me&&me.id===u.id?" cur":""),()=>enter(u));b.textContent="";
-    const av=avatar(u.name);if(u.has_pin){const lk=el("span","plock");lk.innerHTML=ICO.lock;av.append(lk)}
+    const av=avatar(u);if(u.has_pin){const lk=el("span","plock");lk.innerHTML=ICO.lock;av.append(lk)}
     b.append(av,el("span",null,u.name));
     const meta=[u.role==="admin"?"Admin":"",matLabel(u.maturity)].filter(Boolean).join(" · ");
     if(meta)b.append(el("small",null,meta));g.append(b)});
   wrap.replaceChildren(el("h1","ptitle","Who's watching?"),el("p",null,"Each profile has its own search history, playback preferences, Continue watching and watchlist."),g);
   if(me&&me.role==="admin"){const a=el("a","btnlink ghost","Manage profiles");a.href="#settings";wrap.append(a)}};
-const usersSection=async()=>{const x=el("div","set");x.append(el("h3",null,"Profiles"),el("p",null,"Each profile has its own search history, playback preferences, Continue watching and watchlist. Optionally add a 4–8 digit PIN or Kids/Teen age limit per profile."));
+const usersSection=async()=>{const x=el("div","set");x.append(el("h3",null,"Profiles"),el("p",null,"Each profile has its own search history, playback preferences, Continue watching and watchlist. Click any avatar to choose a character, or set a 4–8 digit PIN or Kids/Teen age limit."));
   let us=[];try{us=await api("/api/users")}catch(e){x.append(el("p",null,e.message));return x}
   const list=el("div");list.style.cssText="display:grid;gap:8px";
   const roleSel=(v,id)=>{const r=el("select");r.id=id;[["admin","Admin"],["member","Member"]].forEach(([k,l])=>{const o=el("option",null,l);o.value=k;o.selected=v===k;r.append(o)});r.style.width="auto";return r};
@@ -1393,8 +1464,13 @@ const usersSection=async()=>{const x=el("div","set");x.append(el("h3",null,"Prof
       async pin=>{const v=await api("/api/users/update",{id:u.id,pin});u.has_pin=v.has_pin;closeSheet();onDone();toast("PIN saved")},
       extra)};
   const draw=()=>{list.replaceChildren(...us.map(u=>{const r=el("div","fr");r.style.flexWrap="wrap";
+    const avB=btn("","avbtn",()=>openAvatarPicker(u,async avId=>{
+      const v=await api("/api/users/update",{id:u.id,avatar:avId});u.avatar=v.avatar;
+      if(me&&me.id===u.id){me.avatar=v.avatar;syncMeBtn()}
+      draw();toast("Avatar updated")}));
+    avB.title="Change avatar";avB.setAttribute("aria-label","Change avatar for "+u.name);fillAvatar(avB,u.name,u.avatar||"");
     const nm=el("input");nm.type="text";nm.id="s-u-"+u.id;nm.value=u.name;nm.maxLength=24;nm.style.cssText="flex:1;width:auto;min-width:110px";nm.setAttribute("aria-label","Name");
-    nm.onchange=async()=>{try{const v=await api("/api/users/update",{id:u.id,name:nm.value});u.name=v.name;toast("Renamed")}catch(e){toast(e.message,true);nm.value=u.name}};
+    nm.onchange=async()=>{try{const v=await api("/api/users/update",{id:u.id,name:nm.value});u.name=v.name;if(me&&me.id===u.id){me.name=v.name;syncMeBtn()}draw();toast("Renamed")}catch(e){toast(e.message,true);nm.value=u.name}};
     const role=roleSel(u.role,"s-ur-"+u.id);role.setAttribute("aria-label","Access");
     role.onchange=async()=>{try{await api("/api/users/update",{id:u.id,role:role.value});u.role=role.value;toast("Access updated")}catch(e){toast(e.message,true);role.value=u.role}};
     const mat=matSel(u.maturity,"s-um-"+u.id);mat.setAttribute("aria-label","Age limit");
@@ -1404,11 +1480,16 @@ const usersSection=async()=>{const x=el("div","set");x.append(el("h3",null,"Prof
       if(!armed){armed=true;del.textContent="Delete?";del.className="danger";t=setTimeout(()=>{armed=false;del.textContent="Remove";del.className="ghost"},3000);return}
       clearTimeout(t);try{const res=await api("/api/users/delete",{id:u.id});us=us.filter(y=>y.id!==u.id);toast("Profile removed, with its history and downloads");
         if(res.self){location.hash="#profiles";location.reload()}else draw()}catch(e){toast(e.message,true)}});
-    r.append(avatar(u.name),nm,role,mat,pinB,del);r.firstChild.style.cssText+=";width:36px;height:36px;border-radius:10px;display:grid;place-items:center;font-weight:700;color:#fff;flex:none";return r}))};
-  const add=el("div","fr");add.style.flexWrap="wrap";const nn=el("input");Object.assign(nn,{type:"text",id:"s-u-new",placeholder:"New profile name",maxLength:24});nn.style.cssText="flex:1;width:auto;min-width:130px";
+    r.append(avB,nm,role,mat,pinB,del);return r}))};
+  let newAv="";
+  const add=el("div","fr");add.style.flexWrap="wrap";
+  const nn=el("input");Object.assign(nn,{type:"text",id:"s-u-new",placeholder:"New profile name",maxLength:24});nn.style.cssText="flex:1;width:auto;min-width:130px";
+  const newAvB=btn("","avbtn",()=>openAvatarPicker({name:nn.value||"New",avatar:newAv},async avId=>{newAv=avId;fillAvatar(newAvB,nn.value||"+",newAv)}));
+  newAvB.title="Choose avatar";newAvB.setAttribute("aria-label","Choose avatar for new profile");fillAvatar(newAvB,"+",newAv);
+  nn.oninput=()=>{if(!newAv)fillAvatar(newAvB,nn.value||"+","")};
   const nr=roleSel("member","s-u-newrole"),nm2=matSel("all","s-u-newmat");
-  const ab=btn("+ Add",null,async()=>{try{const u=await api("/api/users",{name:nn.value,role:nr.value,maturity:nm2.value});us.push(u);nn.value="";nm2.value="all";draw();toast("Profile added")}catch(e){toast(e.message,true)}});
-  add.append(nn,nr,nm2,ab);draw();x.append(list,add);return x};
+  const ab=btn("+ Add",null,async()=>{try{const u=await api("/api/users",{name:nn.value,role:nr.value,maturity:nm2.value,avatar:newAv});us.push(u);nn.value="";nm2.value="all";newAv="";fillAvatar(newAvB,"+","");draw();toast("Profile added")}catch(e){toast(e.message,true)}});
+  add.append(newAvB,nn,nr,nm2,ab);draw();x.append(list,add);return x};
 
 // ---------- settings ----------
 const viewSettings=async()=>{const pane=getPane("sub"),wrap=el("div","setwrap");pane.el.replaceChildren(wrap);showPane("sub",0);wrap.append(el("div","sk"));
@@ -1433,8 +1514,19 @@ const viewSettings=async()=>{const pane=getPane("sub"),wrap=el("div","setwrap");
   const ag=el("input");ag.type="text";ag.id="s-ag";ag.value=P.anime_groups||"";ag.oninput=()=>P.anime_groups=ag.value;a.append(row("Preferred anime groups (comma separated)",ag,true));
   const ver=el("p","foot",[cfg.version?`${cfg.name} v${cfg.version}`:"",engLabel()?`Engine: ${engLabel()}`:""].filter(Boolean).join(" · "));ver.style.textAlign="center";
   if(!isAdmin){
+    const parts=[];
+    if(has("avatars")&&me){
+      const ps=sec("Your profile","Tap your avatar to pick a character or keep your initial letter.");
+      const pr=el("div","fr");
+      const avB=btn("","avbtn",()=>openAvatarPicker(me,async avId=>{
+        const v=await api("/api/me/avatar",{avatar:avId});me.avatar=v.avatar;fillAvatar(avB,me.name,me.avatar);syncMeBtn();toast("Avatar updated")}));
+      avB.style.cssText="width:52px;height:52px;min-height:52px;border-radius:14px;font-size:22px";
+      fillAvatar(avB,me.name,me.avatar||"");
+      const chB=btn("Choose avatar","ghost",()=>avB.click());
+      pr.append(avB,el("span",null,me.name),chB);pr.children[1].style.cssText="flex:1;font-weight:600";
+      ps.append(pr);parts.push(ps)}
     const saveP=btn("Save preferences","big",async()=>{saveP.disabled=true;try{settings=await api("/api/prefs",P);toast("Preferences saved")}catch(e){toast(e.message,true)}saveP.disabled=false});
-    saveP.style.width="100%";wrap.replaceChildren(a,saveP,ver);return}
+    saveP.style.width="100%";wrap.replaceChildren(...parts,a,saveP,ver);return}
   const so=sec("Sources","Reelpeer doesn't include any torrent sites. Add Torznab feeds from your own Jackett or Prowlarr: copy each feed's URL and API key from there. Title pages search by IMDb id where the indexer supports it, otherwise by name.");
   const tzBox=el("div");tzBox.style.cssText="display:grid;gap:10px";so.append(tzBox);
   const drawTz=()=>{tzBox.replaceChildren(...S.torznab.map((t,i)=>{const c=el("div","set");c.style.cssText="margin:0;padding:10px;background:var(--bg2)";
@@ -1475,7 +1567,9 @@ const render=(fromClick)=>{explicitNav=!!fromClick;const curKey=location.pathnam
   const h=decodeURIComponent(location.hash.slice(1));const p=h.split("/");
   const tab=p[0]==="browse"||p[0]==="title"?(p[1]==="series"?"Series":p[1]==="anime"?"Anime":"Movie"):p[0]==="search"?"Search":p[0]==="settings"?"Settings":"Home";
   ["Home","Search","Settings","Movie","Series","Anime"].forEach(t=>$("tab"+t).classList.toggle("on",t===tab));
-  $("tabMovie").href=store.get("lastBrowse-movie","#browse/movie");$("tabSeries").href=store.get("lastBrowse-series","#browse/series");$("tabAnime").href=store.get("lastBrowse-anime","#browse/anime");
+  const safeCat=t=>{const v=store.get("lastCat-"+t,`#browse/${t}`);return v&&!v.includes("/search/")?v:`#browse/${t}`};
+  $("tabMovie").href=safeCat("movie");$("tabSeries").href=safeCat("series");$("tabAnime").href=safeCat("anime");
+  if(activePane&&panes[activePane]&&panes[activePane].resetSearch&&p[0]!=="title")panes[activePane].resetSearch();
   document.title=cfg.name;closeES();closeSheet();
   if(has("users")&&(p[0]==="profiles"||!me))viewProfiles();   // no profile chosen yet: that comes first
   else if(p[0]==="browse"&&["movie","series","anime"].includes(p[1]))viewBrowse(p[1],p[2]||"top",p.slice(3).join("/"));
@@ -1490,27 +1584,41 @@ $("brand").onclick=e=>{e.preventDefault();searchState={q:"",titles:[],streams:nu
   try{history.pushState(null,"",location.pathname+"#home")}catch{}render(true);window.scrollTo(0,0)};
 
 // ---------- boot ----------
+let splashDone=false;
+const hideSplash=()=>{if(splashDone)return;splashDone=true;const sp=$("splash");if(!sp)return;
+  sp.classList.add("off");setTimeout(()=>sp.remove(),380)};
+const splashT0=Date.now();
+setTimeout(hideSplash,3500);
 (async()=>{
   const [cfgRes,meRes]=await Promise.all([
     api("/api/config").catch(()=>null),
     fetch("/api/me").then(r=>r.ok?r.json():null).catch(()=>null),
   ]);
   if(cfgRes){cfg={...cfg,...cfgRes};setStatus(true,"Online")}else setStatus(false,"Offline");
-  $("name").textContent=cfg.name;
+  $("name").textContent=cfg.name;if($("spName"))$("spName").textContent=cfg.name;
   if(cfg.accent)document.documentElement.style.setProperty("--accent",cfg.accent);
   if(has("users")){
     me=meRes&&meRes.user?meRes.user:null;
-    if(me){const b=$("meBtn");b.hidden=false;b.textContent=me.name.charAt(0).toUpperCase();
-      b.style.background=avatarColor(me.name);b.title=`${me.name}: switch profile`;b.onclick=()=>go("#profiles")}
+    syncMeBtn();
   }
   $("tabSettings").hidden=!has("settings")||(has("users")&&!me);
   if(me&&me.role!=="admin"){$("tabSettings").title="Playback preferences";$("tabSettings").setAttribute("aria-label","Playback preferences")}
   filt={...filt,...store.get("filt",{})};{const v=new URLSearchParams(location.search).get("view");if(VIEWS.some(x=>x[0]===v))store.set("view",v)}
   render();
+  const readyTasks=[];
   if(!has("users")||me){
     if(has("users"))api("/api/recent").then(r=>{recentCache=r||[];drawHomeRecent($("homeRecent"));if($("recent")&&$("recent").redraw)$("recent").redraw()}).catch(()=>{});
     loadSettings();loadProgress();loadNow();api("/api/options").then(o=>{opts=o}).catch(()=>{});
+    if(activePane==="home"){
+      const [t,c,g]=HOME_ROWS[0].slice(1);
+      readyTasks.push(catGet(`/api/catalog?type=${t}&cat=${c}&genre=${encodeURIComponent(g)}`).catch(()=>{}));
+    }
   }
+  const waitFirst=readyTasks.length?Promise.race([Promise.all(readyTasks),new Promise(r=>setTimeout(r,650))]):Promise.resolve();
+  waitFirst.finally(()=>{
+    const rem=Math.max(0,480-(Date.now()-splashT0));
+    setTimeout(()=>requestAnimationFrame(hideSplash),rem);
+  });
   const foot=[cfg.version?`${cfg.name} v${cfg.version}.`:"",engLabel()?`Engine: ${engLabel()}.`:"",cfg.note];
   api("/api/disk").then(d=>{if(d&&d.mode==="memory")foot.push(`RAM cache: ${d.cache_mb} MB (no disk used).`);else if(d&&d.free)foot.push(`Free space: ${d.free}.`)}).catch(()=>{})
     .finally(()=>{$("foot").textContent=foot.filter(Boolean).join(" ")})})();

@@ -95,9 +95,9 @@ flowchart TB
   buffer (zero video files saved to disk) and clears idle streams automatically. The optional
   `rqbit` backend downloads to disk with auto-cleanup (`idle_hours`, `max_gb`) and a free-space
   guard. Stop removes immediately on either backend.
-- **Profiles & household**: a "Who's watching?" screen where each profile has its own search
-  history, playback preferences, active streams, Continue watching, and watchlist. Admins can set
-  optional 4–8 digit PINs (with an on-screen keypad) and Kids/Teen age limits per profile.
+- **Profiles & household**: a "Who's watching?" screen where each profile has its own avatar,
+  search history, playback preferences, active streams, Continue watching, and watchlist. Admins
+  can set optional 4–8 digit PINs (with an on-screen keypad) and Kids/Teen age limits per profile.
 - **Native Android & Android TV client**: companion app (`reelpeer-android`, Kotlin + Jetpack
   Compose + Media3) that connects to any Reelpeer `v0.5.0+` server and decodes
   MKV/HEVC/multi-audio/subtitles directly on-device with zero server-side ffmpeg required.
@@ -226,7 +226,7 @@ file inside a multi-file torrent), `exact` (found by id) and `mp4` (plays in the
 | `POST /api/prebuffer {id}` · `GET /api/prebuffer?id=` | pre-buffering |
 | `GET /api/now` · `POST /api/stop {id}` | active streams; stop removes from engine (and deletes files in `rqbit` mode) |
 | `GET/POST /api/settings` · `POST /api/prefs` · `POST /api/sources/test` · `POST /api/tmdb/test` | admin settings, per-profile playback prefs, feed/TMDB key tests (secrets are never returned) |
-| `GET /api/me` · `GET /api/profiles` · `POST /api/session {id, pin?}` · `POST /api/session/end` | current profile, profile list, pick / leave a profile (cookie) |
+| `GET /api/me` · `POST /api/me/avatar` · `GET /api/profiles` · `POST /api/session {id, pin?}` · `POST /api/session/end` | current profile, update own avatar, profile list, pick / leave a profile (cookie) |
 | `GET/POST /api/users` · `POST /api/users/update` · `POST /api/users/delete` | manage profiles, roles, maturity limits, and optional PINs (admin) |
 | `GET/POST /api/watchlist` · `GET/POST /api/progress` · `GET /api/upnext` · `GET /api/next` · `GET/POST /api/recent` | per-profile watchlist, watch progress, Up next, next episode, search history |
 | `GET /stream/{hash}/{idx}/{name}` · `GET /remux/…` · `GET /hls/…` · `GET /hlss/…` | video (Range), desktop fMP4 remux (`?a=&s=&sid=`), HLS, HLS + subtitles |

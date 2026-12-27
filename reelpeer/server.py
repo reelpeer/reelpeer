@@ -45,7 +45,7 @@ HASH_RE = re.compile(r"^[0-9a-f]{40}$")
 human = sources.human
 PREBUFFER_HEAD = 12 * 1024 * 1024   # first 12 MB of the file
 PREBUFFER_TAIL = 2 * 1024 * 1024    # and the last 2 MB (MP4 index often lives at the end)
-FEATURES = ["streams", "settings", "progress", "watchlist", "prebuffer", "users", "upnext", "hls_seek", "live_search", "files", "tmdb", "prefs_per_user", "pin", "maturity", "tracks"]
+FEATURES = ["streams", "settings", "progress", "watchlist", "prebuffer", "users", "upnext", "hls_seek", "live_search", "files", "tmdb", "prefs_per_user", "pin", "maturity", "tracks", "avatars"]
 COOKIE = "rp_user"          # active profile cookie ('u-xxxx' or 'u-xxxx.<pin_ver>' when PIN-locked)
 
 
@@ -719,7 +719,8 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/profiles":   # for the "Who's watching?" screen
             return self.guard(lambda: [
                 {"id": x["id"], "name": x["name"], "role": x["role"],
-                 "maturity": x.get("maturity", "all"), "has_pin": bool(x.get("has_pin"))}
+                 "maturity": x.get("maturity", "all"), "has_pin": bool(x.get("has_pin")),
+                 "avatar": x.get("avatar", "")}
                 for x in state.users()
             ])
         if u.path == "/api/users":
@@ -827,7 +828,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not first:
                     self.need(admin=True)
                 return state.create_user(body.get("name"), str(body.get("role") or "member"),
-                                         str(body.get("maturity") or "all"), body.get("pin"))
+                                         str(body.get("maturity") or "all"), body.get("pin"),
+                                         body.get("avatar") or "")
             try:
                 made = create()
             except (AuthError, Forbidden, ValueError) as e:
@@ -838,14 +840,17 @@ class Handler(BaseHTTPRequestHandler):
                 _, tok = state.session_token(made["id"], body.get("pin"))
                 hdrs = self.session_cookie(tok)
             return self.send(200, made, headers=hdrs)
+        if u.path == "/api/me/avatar":        # any signed-in profile can change its own avatar
+            return self.guard(lambda: state.update_user(self.need()["id"], avatar=body.get("avatar", "")))
         if u.path == "/api/users/update":
             try:
                 me = self.need(admin=True)
                 uid = str(body.get("id", ""))
                 pin = body.get("pin")
                 clear_pin = bool(body.get("clear_pin"))
+                av = body["avatar"] if "avatar" in body else None
                 updated = state.update_user(uid, body.get("name"), body.get("role"),
-                                            body.get("maturity"), pin, clear_pin)
+                                            body.get("maturity"), pin, clear_pin, av)
             except AuthError as e:
                 return self.send(401, {"error": str(e), "auth": True})
             except Forbidden as e:

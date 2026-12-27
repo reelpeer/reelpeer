@@ -856,6 +856,22 @@ class TracksAndSubtitles(unittest.TestCase):
             except OSError:
                 pass
 
+    def test_profile_avatar_create_update_and_validate(self):
+        if not state.users():
+            state.create_user("AvatarAdmin")
+        a = state.create_user("AvatarAlex", "member", avatar="Fox")
+        self.assertEqual(a["avatar"], "fox")
+        self.assertEqual(state.get_user(a["id"])["avatar"], "fox")
+        b = state.update_user(a["id"], avatar="robot")
+        self.assertEqual(b["avatar"], "robot")
+        c = state.update_user(a["id"], avatar="")
+        self.assertEqual(c["avatar"], "")
+        with self.assertRaises(ValueError):
+            state.update_user(a["id"], avatar="<script>")
+        with self.assertRaises(ValueError):
+            state.create_user("AvatarBad", "member", avatar="x" * 30)
+        state.delete_user(a["id"])
+
 
 if __name__ == "__main__":
     unittest.main()
